@@ -731,13 +731,13 @@ async def get_ecosystem_actuators_status(
     return response
 
 
-@router.get("/u/{ecosystem_uid}/actuator_records/u/{actuator_type}",
+@router.get("/u/{ecosystem_uid}/actuator_records/u/{actuator_group}",
             response_model=EcosystemActuatorRecords)
 async def get_ecosystem_actuator_records(
         ecosystem_uid: Annotated[str, Path(description=euid_desc)],
-        actuator_type: Annotated[
-            HardwareTypeName,
-            Path(description="The actuator type to search for"),
+        actuator_group: Annotated[
+            str,
+            Path(description="The actuator group to search for"),
         ],
         time_window: Annotated[
             TimeWindow,
@@ -745,33 +745,28 @@ async def get_ecosystem_actuator_records(
         ],
         session: Annotated[AsyncSession, Depends(get_session)],
 ):
-    actuator_type_enum = safe_enum_from_name(gv.HardwareType, actuator_type.name)
     ecosystem = await ecosystem_or_abort(session, ecosystem_uid)
     response = {
         "uid": ecosystem.uid,
         "name": ecosystem.name,
-        "actuator_type": actuator_type_enum,
+        "group": actuator_group,
         "span": (time_window.start, time_window.end),
         "values": await ecosystem.get_timed_values(
-            session, actuator_type_enum, time_window),
+            session, actuator_group, time_window),
         # order is added by the serializer
     }
     return response
 
 
-@router.put("/u/{ecosystem_uid}/turn_actuator/u/{actuator_type}",
+@router.put("/u/{ecosystem_uid}/turn_actuator/u/{actuator_group}",
             status_code=status.HTTP_202_ACCEPTED,
             dependencies=[Depends(is_operator)])
 async def turn_actuator(
         ecosystem_uid: Annotated[str, Path(description=euid_desc)],
-        actuator_type: Annotated[
-            HardwareTypeName,
-            Path(description="The actuator type to search for"),
+        actuator_group: Annotated[
+            str,
+            Path(description="The actuator group targeted"),
         ],
-        #actuator_group: Annotated[
-        #    str,
-        #    Body(description="The actuator group targeted"),
-        #],
         payload: Annotated[
             EcosystemTurnActuatorPayload,
             Body(description="Instruction for the actuator"),
@@ -779,14 +774,13 @@ async def turn_actuator(
         session: Annotated[AsyncSession, Depends(get_session)],
 ):
     ecosystem = await ecosystem_or_abort(session, ecosystem_uid)
-    actuator_type_enum = safe_enum_from_name(gv.HardwareType, actuator_type.name)
     instruction_dict = payload.model_dump()
     mode: gv.ActuatorModePayload = instruction_dict["mode"]
     countdown = instruction_dict["countdown"]
     try:
         dispatcher: AsyncDispatcher = DispatcherFactory.get("application-internal")
         await ecosystem.turn_actuator(
-            dispatcher, actuator_type_enum, mode, countdown)
+            dispatcher, actuator_group, mode, countdown)
         if countdown:
             humanized_countdown = humanize.time.precisedelta(
                 timedelta(seconds=countdown), minimum_unit="seconds",
@@ -795,7 +789,7 @@ async def turn_actuator(
         else:
             extra = ""
         return (
-            f"Request to turn {ecosystem.name}'s {actuator_type.name} "
+            f"Request to turn {ecosystem.name}'s {actuator_group} "
             f"actuator to mode '{mode.name}'{extra} successfully sent."
         )
     except Exception as e:
@@ -803,7 +797,7 @@ async def turn_actuator(
             status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
             detail=(
                 f"Failed to request ecosystem ''{ecosystem_uid}' to turn its "
-                f"{actuator_type.name} actuator to mode '{mode}'. "
+                f"{actuator_group} actuator to mode '{mode}'. "
                 f"Error msg: `{e.__class__.__name__}: {e}`"
             ),
         )

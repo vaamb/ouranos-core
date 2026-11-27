@@ -256,6 +256,7 @@ nycthemeral_info_payload = wrap_ecosystem_data_payload({**sky, **light_data})
 turn_actuator_payload: gv.TurnActuatorPayloadDict = {
     "ecosystem_uid": ecosystem_uid,
     "actuator": gv.HardwareType.light,
+    "group": "light",
     "mode": gv.ActuatorModePayload.automatic,
     "countdown": 0.0,
 }
@@ -297,10 +298,10 @@ buffered_data_payload = gv.BufferedSensorsDataPayloadDict(
 )
 
 
-def get_actuator_state(actuator_type: gv.HardwareType) -> gv.ActuatorStateRecord:
+def get_actuator_state(actuator_group: str) -> gv.ActuatorStateRecord:
     return gv.ActuatorStateRecord(
-        type=actuator_type,
-        group=actuator_type.name,
+        type=gv.HardwareType.actuator,
+        group=actuator_group,
         active=True,
         mode=gv.ActuatorMode.automatic,
         status=False,
@@ -309,12 +310,12 @@ def get_actuator_state(actuator_type: gv.HardwareType) -> gv.ActuatorStateRecord
     )
 
 
-light_state: gv.ActuatorStateRecord = get_actuator_state(gv.HardwareType.light)
-cooler_state: gv.ActuatorStateRecord = get_actuator_state(gv.HardwareType.cooler)
-heater_state: gv.ActuatorStateRecord = get_actuator_state(gv.HardwareType.heater)
-humidifier_state: gv.ActuatorStateRecord = get_actuator_state(gv.HardwareType.humidifier)
-dehumidifier_state: gv.ActuatorStateRecord = get_actuator_state(gv.HardwareType.dehumidifier)
-fan_state: gv.ActuatorStateRecord = get_actuator_state(gv.HardwareType.fan)
+light_state: gv.ActuatorStateRecord = get_actuator_state("light")
+cooler_state: gv.ActuatorStateRecord = get_actuator_state("cooler")
+heater_state: gv.ActuatorStateRecord = get_actuator_state("heater")
+humidifier_state: gv.ActuatorStateRecord = get_actuator_state("humidifier")
+dehumidifier_state: gv.ActuatorStateRecord = get_actuator_state("dehumidifier")
+fan_state: gv.ActuatorStateRecord = get_actuator_state("fan")
 
 
 actuator_state_payload = gv.ActuatorsDataPayloadDict(

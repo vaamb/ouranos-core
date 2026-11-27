@@ -117,11 +117,11 @@ class ActuatorsAware(HardwareAware):
                 "level": g_data.actuator_record.level,
             }
             await ActuatorState.create(
-                session, ecosystem_uid=uid, type=g_data.actuator_record.type,
+                session, ecosystem_uid=uid, group=g_data.actuator_record.group,
                 values=actuator_state)
 
             actuator_state["ecosystem_uid"] = uid
-            actuator_state["type"] = g_data.actuator_record.type
+            actuator_state["group"] = g_data.actuator_record.group
             actuator_state["timestamp"] = g_data.actuator_record.timestamp
             await ActuatorRecord.create_multiple(session, actuator_state)
 

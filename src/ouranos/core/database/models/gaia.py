@@ -358,7 +358,7 @@ class Ecosystem(Base, CachedCRUDMixin, InConfigMixin):
             session: AsyncSession,
             /,
             uid: str,
-            actuator_type: gv.HardwareType | None = None,
+            actuator_group: str | None = None,
     ) -> bool:
         stmt = (
             select(ActuatorState)
@@ -368,13 +368,10 @@ class Ecosystem(Base, CachedCRUDMixin, InConfigMixin):
             )
             .limit(1)
         )
-        if actuator_type:
-            actuator_type = gv.safe_enum_from_name(gv.HardwareType, actuator_type)
-            if actuator_type not in gv.HardwareType.actuator:
-                raise ValueError(f"{actuator_type} is not a valid actuator")
+        if actuator_group:
             stmt = (
                 stmt
-                .where(ActuatorState.type == actuator_type)
+                .where(ActuatorState.group == actuator_group)
             )
         result = await session.execute(stmt)
         return bool(result.one_or_none())
@@ -383,10 +380,10 @@ class Ecosystem(Base, CachedCRUDMixin, InConfigMixin):
             self,
             session: AsyncSession,
             /,
-            actuator_type: gv.HardwareType | None = None,
+            actuator_group: str | None = None,
     ) -> bool:
         result = await Ecosystem.check_if_active_actuator(
-            session, uid=self.uid, actuator_type=actuator_type)
+            session, uid=self.uid, actuator_group=actuator_group)
         return result
 
     @classmethod
@@ -497,13 +494,13 @@ class Ecosystem(Base, CachedCRUDMixin, InConfigMixin):
     async def get_actuator_state(
             self,
             session: AsyncSession,
-            actuator_type: gv.HardwareType,
+            actuator_group: str,
     ) -> ActuatorState:
         stmt = (
             select(ActuatorState)
             .where(
                 (ActuatorState.ecosystem_uid == self.uid)
-                & (ActuatorState.type == actuator_type)
+                & (ActuatorState.group == actuator_group)
             )
         )
         result = await session.execute(stmt)
@@ -525,25 +522,25 @@ class Ecosystem(Base, CachedCRUDMixin, InConfigMixin):
     async def get_timed_values(
             self,
             session: AsyncSession,
-            actuator_type: gv.HardwareType,
+            actuator_group: str,
             time_window: TimeWindow,
     ) -> Sequence[Row[datetime, bool, gv.ActuatorMode, bool, float | None]]:
         return await ActuatorRecord.get_timed_values(
-            session, ecosystem_uid=self.uid, actuator_type=actuator_type,
+            session, ecosystem_uid=self.uid, actuator_group=actuator_group,
             time_window=time_window)
 
     async def turn_actuator(
             self,
             dispatcher: AsyncDispatcher,
-            actuator: gv.HardwareType,
+            group: str,
             mode: gv.ActuatorModePayload = gv.ActuatorModePayload.automatic,
             countdown: float = 0.0,
     ) -> None:
-        assert actuator in gv.HardwareType.actuator
-        data = {
+        data: gv.TurnActuatorPayloadDict = {
             "ecosystem_uid": self.uid,
-            "actuator": actuator.name,
-            "mode": mode.name,
+            "actuator": gv.HardwareType.actuator,
+            "group": group,
+            "mode": mode,
             "countdown": countdown
         }
         await dispatcher.emit(
@@ -556,21 +553,20 @@ class Ecosystem(Base, CachedCRUDMixin, InConfigMixin):
             countdown: float = 0.0,
     ) -> None:
         await self.turn_actuator(
-            dispatcher=dispatcher, actuator=gv.HardwareType.light, mode=mode,
-            countdown=countdown)
+            dispatcher=dispatcher, group="light", mode=mode, countdown=countdown)
 
 
 class ActuatorState(Base, UpsertCRUDMixin):
     __tablename__ = "actuator_states"
     __table_args__ = (
         UniqueConstraint(
-            "ecosystem_uid", "type",
+            "ecosystem_uid", "group",
             name="uq_actuator_states_ecosystem_uid"
         ),
     )
 
     ecosystem_uid: Mapped[str] = mapped_column(sa.ForeignKey("ecosystems.uid"), primary_key=True)
-    type: Mapped[gv.HardwareType] = mapped_column(primary_key=True)
+    group: Mapped[str] = mapped_column(sa.String(length=32), sa.ForeignKey("hardware_groups.name"), primary_key=True)
     active: Mapped[bool] = mapped_column(default=False)
     mode: Mapped[gv.ActuatorMode] = mapped_column(default=gv.ActuatorMode.automatic)
     status: Mapped[bool] = mapped_column(default=False)
@@ -578,7 +574,7 @@ class ActuatorState(Base, UpsertCRUDMixin):
 
     def __repr__(self):
         return (
-            f"<ActuatorState({self.ecosystem_uid}, type={self.type}, active={self.active})>"
+            f"<ActuatorState({self.ecosystem_uid}, group={self.group}, active={self.active})>"
         )
 
 
@@ -913,6 +909,7 @@ class Hardware(Base, CachedCRUDMixin, InConfigMixin):
             session: AsyncSession,
             groups_name: set[str],
     ) -> None:
+        # TODO: register actuator groups
         if "__type__" in groups_name:
             raise ValueError("__type__ is not a valid group name")
         groups_to_add: list[int] = []
@@ -1624,7 +1621,7 @@ class BaseActuatorRecord(Base, UpsertCRUDMixin):
 
     id: Mapped[int] = mapped_column(primary_key=True)
     ecosystem_uid: Mapped[str] = mapped_column(sa.String(length=8), sa.ForeignKey("ecosystems.uid"), index=True)
-    type: Mapped[gv.HardwareType] = mapped_column()
+    group: Mapped[str] = mapped_column(sa.String(length=32), sa.ForeignKey("hardware_groups.name"), index=True)
     timestamp: Mapped[datetime] = mapped_column(UtcDateTime)
     active: Mapped[bool] = mapped_column(default=False)
     mode: Mapped[gv.ActuatorMode] = mapped_column(default=gv.ActuatorMode.automatic)
@@ -1636,13 +1633,13 @@ class BaseActuatorRecord(Base, UpsertCRUDMixin):
             cls,
             session: AsyncSession,
             ecosystem_uid: str,
-            actuator_type: gv.HardwareType,
+            actuator_group: str,
             time_window: TimeWindow,
     ) -> Sequence[Row[datetime, bool, gv.ActuatorMode, bool, float | None]]:
         stmt = (
             select(cls.timestamp, cls.active, cls.mode, cls.status, cls.level)
             .where(cls.ecosystem_uid == ecosystem_uid)
-            .where(cls.type == actuator_type)
+            .where(cls.group == actuator_group)
             .where(
                 (cls.timestamp > time_window.start)
                 & (cls.timestamp <= time_window.end)

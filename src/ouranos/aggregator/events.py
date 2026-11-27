@@ -409,24 +409,6 @@ class GaiaEvents(AsyncEventHandler):
                     }
                 )
 
-                # Add the possible actuator types if missing
-                actuator_types = {i for i in gv.HardwareType.actuator}
-                actuator_states = await ActuatorState.get_multiple(
-                    session, ecosystem_uid=ecosystem_uid, type=Within(list(actuator_types)))
-                actuator_types_present = {actuator_state.type for actuator_state in actuator_states}
-                actuator_types_missing = actuator_types - actuator_types_present
-                if actuator_types_missing:
-                    await ActuatorState.create_multiple(
-                        session,
-                        values=[
-                            {
-                                "ecosystem_uid": ecosystem_uid,
-                                "type": actuator_type,
-                            } for actuator_type in actuator_types_missing
-                        ],
-                        _on_conflict_do="update",
-                    )
-
             # Remove ecosystems not in `ecosystems.cfg` anymore
             stmt = (
                 update(Ecosystem)
@@ -931,8 +913,7 @@ class GaiaEvents(AsyncEventHandler):
                     await self.get_ecosystem_name(session, uid=ecosystem_uid) or ecosystem_uid)
                 for record in records:
                     record: gv.ActuatorStateRecord
-                    type_ = record[0].name
-                    #group = record[1]
+                    group = record[1]
                     common_data: gv.ActuatorStateDict = {
                         "active": record[2],
                         "mode": record[3],
@@ -942,19 +923,19 @@ class GaiaEvents(AsyncEventHandler):
                     await ActuatorState.update_or_create(
                         session,
                         ecosystem_uid=ecosystem_uid,
-                        type=type_,
+                        group=group,
                         values=common_data
                     )
                     data_to_dispatch.append(cast(AwareActuatorStateDict, {
                         "ecosystem_uid": ecosystem_uid,
-                        "type": type_,
+                        "group": group,
                         **common_data
                     }))
                     timestamp = record[6]
                     if timestamp is not None:
                         records_to_log.append(cast(AwareActuatorStateRecordDict, {
                             "ecosystem_uid": ecosystem_uid,
-                            "type": type_,
+                            "group": group,
                             "timestamp": timestamp,
                             **common_data,
                         }))
@@ -986,8 +967,8 @@ class GaiaEvents(AsyncEventHandler):
         records = [
             {
                 "ecosystem_uid": record[0],
-                "type": record[1],
-                #"group": record[2],
+                #"type": record[1],
+                "group": record[2],
                 "active": record[3],
                 "mode": record[4],
                 "status": record[5],

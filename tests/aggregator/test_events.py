@@ -875,8 +875,8 @@ class TestInitializationDataExchange(EcosystemAware):
             input_data = g_data.light_state
             logged_light_state = (
                 await ActuatorState.get(
-                    session, ecosystem_uid=g_data.ecosystem_uid, type=gv.HardwareType.light))
-            assert logged_light_state.type == input_data.type
+                    session, ecosystem_uid=g_data.ecosystem_uid, group="light"))
+            assert logged_light_state.group == input_data.group
             assert logged_light_state.active == input_data.active
             assert logged_light_state.mode == input_data.mode
             assert logged_light_state.status == input_data.status
@@ -1473,7 +1473,7 @@ class TestBufferedDataExchange(HardwareAware):
             actuator_records = await ActuatorRecord.get_multiple(
                 session,
                 ecosystem_uid=g_data.ecosystem_uid,
-                type=gv.HardwareType.light,
+                group="light",
                 timestamp=now,
             )
 

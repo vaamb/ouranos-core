@@ -241,7 +241,7 @@ class EcosystemWeatherEventsInfo(BaseModel):
 # ---------------------------------------------------------------------------
 #   Ecosystem actuators
 # ---------------------------------------------------------------------------
-_ActuatorStateInfo = sqlalchemy_to_pydantic(
+ActuatorStateInfo = sqlalchemy_to_pydantic(
     ActuatorState,
     base=BaseModel,
     exclude=["ecosystem_uid"],
@@ -249,12 +249,6 @@ _ActuatorStateInfo = sqlalchemy_to_pydantic(
         "level": (Optional[float], ...),
     },
 )
-
-
-class ActuatorStateInfo(_ActuatorStateInfo):
-    @field_serializer("type")
-    def serialize_type(self, value):
-        return value.name
 
 
 class EcosystemActuatorInfo(BaseModel):
@@ -266,15 +260,11 @@ class EcosystemActuatorInfo(BaseModel):
 class EcosystemActuatorRecords(BaseModel):
     uid: str
     name: str
-    actuator_type: gv.HardwareType
+    group: str
     span: tuple[datetime, datetime]
     values: list[tuple[datetime, bool, gv.ActuatorMode, bool, float | None]]
     order: tuple[str, str, str, str, str] = (
         "timestamp", "active", "mode", "status", "level")
-
-    @field_serializer("actuator_type")
-    def serialize_actuator_type(self, value):
-        return value.name
 
 
 class EcosystemTurnActuatorPayload(BaseModel):
