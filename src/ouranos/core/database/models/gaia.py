@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from datetime import datetime, time, timedelta, timezone
+import sys
 from typing import Any, Literal, Optional, Sequence, Self
 from uuid import UUID
 
@@ -26,6 +27,11 @@ from ouranos.core.database.models.caching import (
 from ouranos.core.database.models.types import SQLIntEnum, UtcDateTime
 from ouranos.core.database.models.utils import TIME_LIMITS, TimeWindow
 from ouranos.core.utils import create_time_window
+
+if sys.version_info < (3, 13):
+    from typing_extensions import deprecated
+else:
+    from warnings import deprecated
 
 
 RecentOrConnected = Literal["recent", "connected", "all"]
@@ -546,6 +552,7 @@ class Ecosystem(Base, CachedCRUDMixin, InConfigMixin):
         await dispatcher.emit(
             event="turn_actuator", data=data, namespace="aggregator-internal")
 
+    @deprecated("Use `Ecosystem.turn_actuator(group='light')` instead")
     async def turn_light(
             self,
             dispatcher: AsyncDispatcher,
