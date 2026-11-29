@@ -608,10 +608,11 @@ class TestInitializationDataExchange(EcosystemAware):
             input_data = gv.WeatherConfig(**g_data.weather)
             weather = await WeatherEvent.get(
                 session, ecosystem_uid=g_data.ecosystem_uid, parameter=g_data.weather["parameter"])
+            assert weather is not None
             assert weather.pattern == input_data.pattern
             assert weather.duration == input_data.duration
             assert weather.level == input_data.level
-            assert weather.linked_actuator == input_data.linked_actuator
+            assert weather.linked_actuator_group.name == input_data.linked_actuator
 
         # Test the behavior when receiving weather data with existing ecosystem uid and parameter
         await events_handler.on_weather(g_data.engine_sid, [g_data.weather_payload])

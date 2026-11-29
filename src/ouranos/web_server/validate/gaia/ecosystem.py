@@ -227,9 +227,12 @@ WeatherEventInfo = sqlalchemy_to_pydantic(
     base=BaseModel,
     exclude=[
         "ecosystem_uid",
+        "linked_actuator_group_name"
     ],
     extra_fields={
         "uid": (str, Field(validation_alias="ecosystem_uid")),
+        "linked_actuator": (
+            Optional[str], Field(validation_alias="linked_actuator_group_name")),
     },
 )
 

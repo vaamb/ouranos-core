@@ -791,6 +791,12 @@ class WeatherEvent(Base, UpsertCRUDMixin):
             "ecosystem_uid", "parameter",
             name="uq_weather_events_ecosystem_uid"
         ),
+        # Dual foreign key constraint
+        sa.ForeignKeyConstraint(
+            ["ecosystem_uid", "linked_actuator_group_name"],
+            ["hardware_groups.ecosystem_uid", "hardware_groups.name"],
+            name="fk_weather_events_actuator_hardware_groups",
+        ),
     )
 
     ecosystem_uid: Mapped[str] = mapped_column(
@@ -799,16 +805,75 @@ class WeatherEvent(Base, UpsertCRUDMixin):
     pattern: Mapped[str] = mapped_column(sa.String(length=24))
     duration: Mapped[float] = mapped_column(sa.Float(precision=2))
     level: Mapped[float] = mapped_column(sa.Float(precision=2))
-    linked_actuator: Mapped[Optional[str]] = mapped_column(sa.String(length=16))
+    linked_actuator_group_name: Mapped[Optional[str]] = mapped_column(sa.String(length=32))
 
     # relationships
     ecosystem: Mapped[Ecosystem] = relationship(back_populates="weathers", lazy="selectin")
+    linked_actuator_group: Mapped[Optional[HardwareGroup]] = relationship(
+        lazy="selectin", foreign_keys=[ecosystem_uid, linked_actuator_group_name])
 
     def __repr__(self) -> str:
         return (
             f"<WeatherEvent({self.ecosystem_uid}, parameter={self.parameter}, "
-            f"pattern={self.pattern}, linked_actuator={self.linked_actuator})>"
+            f"pattern={self.pattern}, linked_actuator={self.linked_actuator_group_name})>"
         )
+
+    @classmethod
+    async def _link_actuator_group(
+            cls,
+            session: AsyncSession,
+            /,
+            ecosystem_uid: str,
+            actuator_group_name: str | None,
+            values: gv.WeatherConfigDict,
+    ) -> gv.WeatherConfigDict:
+        if actuator_group_name is None:
+            values["linked_actuator_group_name"] = None  # ty: ignore[invalid-key]
+        else:
+            await HardwareGroup.create(
+                session, ecosystem_uid=ecosystem_uid, name=actuator_group_name,
+                _on_conflict_do="nothing")
+            values["linked_actuator_group_name"] = actuator_group_name  # ty: ignore[invalid-key]
+        return values
+
+    @classmethod
+    async def create(  # ty: ignore[invalid-method-override]
+            cls,
+            session: AsyncSession,
+            /,
+            values: gv.WeatherConfigDict | None = None,
+            _on_conflict_do: on_conflict_opt = None,
+            **lookup_keys: lookup_keys_type,
+    ) -> None:
+        if values is None:
+            raise ValueError("values cannot be None")
+        # Rename `linked_actuator`
+        actuator_group_name = values.pop("linked_actuator")
+        values = await cls._link_actuator_group(
+            session, ecosystem_uid=lookup_keys["ecosystem_uid"],
+            actuator_group_name=actuator_group_name, values=values)
+        await super().create(
+            session, values=values, _on_conflict_do=_on_conflict_do, **lookup_keys)
+
+    @classmethod
+    async def update(  # ty: ignore[invalid-method-override]
+            cls,
+            session: AsyncSession,
+            /,
+            values: gv.WeatherConfigDict,
+            **lookup_keys: lookup_keys_type,
+    ) -> None:
+        # Extract ecosystem_uid and parameter
+        ecosystem_uid = lookup_keys.pop("ecosystem_uid")
+        parameter = lookup_keys.pop("parameter")
+        # Rename `linked_actuator` if present
+        if "linked_actuator" in values:
+            actuator_group_name = values.pop("linked_actuator")
+            values = await cls._link_actuator_group(
+                session, ecosystem_uid=ecosystem_uid,
+                actuator_group_name=actuator_group_name, values=values)
+        await super().update(
+            session, ecosystem_uid=ecosystem_uid, parameter=parameter, values=values)
 
 
 class AssociationHardwareGroup(Base, UpsertCRUDMixin):
