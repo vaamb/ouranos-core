@@ -17,6 +17,8 @@ class FlashMessageArchive(BaseFlashMessage):
 class ActuatorRecordArchive(BaseActuatorRecord):
     __tablename__ = "actuator_records_archive"
     __bind_key__ = "archive"
+    # `hardware_groups` lives in another database. Drop the inherited foreign key
+    __table_args__ = ()
 
     ecosystem_uid: Mapped[str] = mapped_column(sa.String(length=8), index=True)
     group: Mapped[str] = mapped_column(sa.String(length=32), index=True)
