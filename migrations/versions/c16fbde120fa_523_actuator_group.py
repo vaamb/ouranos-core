@@ -1,4 +1,5 @@
-"""Key actuator states and records by actuator group instead of hardware type
+"""Scope hardware groups to their ecosystem and key actuator states and records
+by actuator group instead of hardware type
 
 Revision ID: c16fbde120fa
 Revises: fcd8a54453e0
@@ -32,6 +33,44 @@ hardware_type_enum = sa.Enum(
     "camera", "actuator", "temperature_actuator", "humidity_actuator",
     "climate_actuator", name="hardwaretype")
 hardware_type_values = hardware_type_enum.enums
+
+# Tables whose `(ecosystem_uid, <column>)` reference `hardware_groups`, with the
+#  name of that foreign key
+group_foreign_keys: list[tuple[str, str, str]] = [
+    ("association_hardware_groups", "group_name",
+     "fk_association_hardware_groups_hardware_groups"),
+    ("environment_parameters", "linked_actuator_group_increase_name",
+     "fk_environment_parameters_increase_hardware_groups"),
+    ("environment_parameters", "linked_actuator_group_decrease_name",
+     "fk_environment_parameters_decrease_hardware_groups"),
+    ("weather_events", "linked_actuator_group_name",
+     "fk_weather_events_actuator_hardware_groups"),
+    ("actuator_states", "group", "fk_actuator_states_hardware_groups"),
+    ("actuator_records", "group", "fk_actuator_records_hardware_groups"),
+]
+
+# Rows computed by Gaia and sent again on its next connection: they are dropped
+#  instead of converted
+gaia_computed_tables: tuple[str, ...] = (
+    "association_hardware_groups",
+    "actuator_states",
+    "hardware_groups",
+)
+
+
+def get_table(name: str, *columns: str) -> sa.TableClause:
+    return sa.table(name, *(sa.column(column) for column in columns))
+
+
+def get_foreign_key_names(table_name: str, column: str) -> list[str]:
+    # The names of the former foreign keys depend on how the table was created
+    #  (`create_all()` naming convention or a former revision), look them up
+    inspector = sa.inspect(op.get_bind())
+    return [
+        foreign_key["name"]
+        for foreign_key in inspector.get_foreign_keys(table_name)
+        if foreign_key["name"] and column in foreign_key["constrained_columns"]
+    ]
 
 
 def actuators_type_to_group(batch_op: BatchOperations) -> None:
@@ -70,71 +109,198 @@ def actuators_group_to_type(batch_op: BatchOperations) -> None:
 
 def upgrade_ecosystems() -> None:
     bind = op.get_bind()
-    # The new `group` columns reference `hardware_groups.name`: the former
-    #  types are the default group names, create the ones missing
-    actuator_states = sa.table("actuator_states", sa.column("type"))
-    actuator_records = sa.table("actuator_records", sa.column("type"))
-    hardware_groups = sa.table("hardware_groups", sa.column("name"))
-    used_types = set(
-        bind.execute(
-            sa.union(
-                sa.select(actuator_states.c.type),
-                sa.select(actuator_records.c.type),
-            )
-        )
-        .scalars()
+    # Groups, their links and the actuator states are computed by Gaia and sent
+    #  again on its next connection: drop them instead of converting them
+    for table_name in gaia_computed_tables:
+        op.execute(get_table(table_name).delete())
+    weather_events = get_table("weather_events", "linked_actuator")
+    op.execute(weather_events.update().values(linked_actuator=None))
+    # Actuator records are history: their former hardware type becomes their group
+    actuator_records = get_table("actuator_records", "ecosystem_uid", "type")
+    used_groups: list[tuple[str, str]] = sorted(
+        (row.ecosystem_uid, row.type)
+        for row in bind.execute(sa.select(actuator_records).distinct())
     )
-    existing_groups = set(
-        bind.execute(
-            sa.select(hardware_groups.c.name)
+
+    # Link the hardware to the groups by (ecosystem, name)
+    foreign_keys = get_foreign_key_names("association_hardware_groups", "group_id")
+    with op.batch_alter_table("association_hardware_groups") as batch_op:
+        for name in foreign_keys:
+            batch_op.drop_constraint(name, type_="foreignkey")
+        batch_op.drop_constraint("uq_hardware_uid_group_id", type_="unique")
+        batch_op.drop_column("group_id")
+        batch_op.add_column(sa.Column("ecosystem_uid", sa.String(length=8), nullable=True))
+        batch_op.add_column(sa.Column("group_name", sa.String(length=32), nullable=True))
+    # In its own batch: SQLite skips a constraint on a column added in the same batch
+    with op.batch_alter_table("association_hardware_groups") as batch_op:
+        batch_op.create_unique_constraint(
+            "uq_ecosystem_uid_hardware_uid_group_name",
+            ["ecosystem_uid", "hardware_uid", "group_name"],
         )
-        .scalars()
-    )
-    missing_groups = used_types - existing_groups
-    if missing_groups:
+        batch_op.create_foreign_key(
+            "fk_association_hardware_groups_ecosystem_uid_ecosystems",
+            "ecosystems", ["ecosystem_uid"], ["uid"],
+        )
+
+    # Link the climate parameters to the groups by name
+    foreign_keys = [
+        name
+        for direction in ("increase", "decrease")
+        for name in get_foreign_key_names(
+            "environment_parameters", f"linked_actuator_group_{direction}_id")
+    ]
+    with op.batch_alter_table("environment_parameters") as batch_op:
+        for name in foreign_keys:
+            batch_op.drop_constraint(name, type_="foreignkey")
+        for direction in ("increase", "decrease"):
+            batch_op.drop_column(f"linked_actuator_group_{direction}_id")
+            batch_op.add_column(sa.Column(
+                f"linked_actuator_group_{direction}_name", sa.String(length=32),
+                nullable=True))
+
+    # Link the weather events to the groups by name
+    with op.batch_alter_table("weather_events") as batch_op:
+        batch_op.alter_column(
+            "linked_actuator",
+            existing_type=sa.String(length=16),
+            type_=sa.String(length=32),
+            existing_nullable=True,
+        )
+        batch_op.alter_column(
+            "linked_actuator",
+            new_column_name="linked_actuator_group_name",
+            existing_type=sa.String(length=32),
+            existing_nullable=True,
+        )
+
+    # Scope the groups to their ecosystem
+    with op.batch_alter_table("hardware_groups") as batch_op:
+        batch_op.drop_constraint("uq_hardware_groups_name", type_="unique")
+        # Also drops the primary key
+        batch_op.drop_column("id")
+        batch_op.add_column(sa.Column("ecosystem_uid", sa.String(length=8), nullable=False))
+        batch_op.create_primary_key("pk_hardware_groups", ["ecosystem_uid", "name"])
+        batch_op.create_foreign_key(
+            "fk_hardware_groups_ecosystem_uid_ecosystems",
+            "ecosystems", ["ecosystem_uid"], ["uid"],
+        )
+    if used_groups:
         op.bulk_insert(
-            hardware_groups,
-            [{"name": name} for name in sorted(missing_groups)],
+            get_table("hardware_groups", "ecosystem_uid", "name"),
+            [
+                {"ecosystem_uid": ecosystem_uid, "name": name}
+                for ecosystem_uid, name in used_groups
+            ],
         )
 
+    # Actuator states and records go from hardware type to group
+    foreign_keys = get_foreign_key_names("actuator_states", "ecosystem_uid")
     with op.batch_alter_table("actuator_states") as batch_op:
+        # Superseded by the foreign key to `hardware_groups`
+        for name in foreign_keys:
+            batch_op.drop_constraint(name, type_="foreignkey")
         actuators_type_to_group(batch_op)
-    # In its own batch: SQLite skips a constraint on a column renamed in the same batch
-    with op.batch_alter_table("actuator_states") as batch_op:
-        batch_op.create_foreign_key(
-            "fk_actuator_states_group_hardware_groups",
-            "hardware_groups", ["group"], ["name"],
-        )
 
     with op.batch_alter_table("actuator_records") as batch_op:
         actuators_type_to_group(batch_op)
-    # In its own batch: SQLite skips a constraint on a column renamed in the same batch
-    with op.batch_alter_table("actuator_records") as batch_op:
-        batch_op.create_foreign_key(
-            "fk_actuator_records_group_hardware_groups",
-            "hardware_groups", ["group"], ["name"],
-        )
     # Outside the batch: SQLite can't index a column renamed in the same batch
     op.create_index("ix_actuator_records_group", "actuator_records", ["group"])
 
-def downgrade_ecosystems() -> None:
-    # Rows of a custom group have no hardware type to go back to
-    for table_name in ("actuator_states", "actuator_records"):
-        table = sa.table(table_name, sa.column("group"))
-        op.execute(
-            table.delete().where(table.c.group.not_in(hardware_type_values))
-        )
+    # In their own batch: SQLite skips a constraint on a column added or renamed
+    #  in the same batch
+    for table_name, column, name in group_foreign_keys:
+        with op.batch_alter_table(table_name) as batch_op:
+            batch_op.create_foreign_key(
+                name, "hardware_groups",
+                ["ecosystem_uid", column], ["ecosystem_uid", "name"],
+            )
 
+def downgrade_ecosystems() -> None:
+    for table_name, _, name in group_foreign_keys:
+        with op.batch_alter_table(table_name) as batch_op:
+            batch_op.drop_constraint(name, type_="foreignkey")
+
+    # Groups, their links and the actuator states are computed by Gaia and sent
+    #  again on its next connection: drop them instead of converting them
+    for table_name in gaia_computed_tables:
+        op.execute(get_table(table_name).delete())
+    weather_events = get_table("weather_events", "linked_actuator_group_name")
+    op.execute(weather_events.update().values(linked_actuator_group_name=None))
+    # Records of a custom group have no hardware type to go back to
+    actuator_records = get_table("actuator_records", "group")
+    op.execute(
+        actuator_records.delete()
+        .where(actuator_records.c.group.not_in(hardware_type_values))
+    )
+
+    # Actuator states and records go back from group to hardware type
     op.drop_index("ix_actuator_records_group", table_name="actuator_records")
     with op.batch_alter_table("actuator_records") as batch_op:
-        batch_op.drop_constraint(
-            "fk_actuator_records_group_hardware_groups", type_="foreignkey")
         actuators_group_to_type(batch_op)
 
     with op.batch_alter_table("actuator_states") as batch_op:
-        batch_op.drop_constraint(
-            "fk_actuator_states_group_hardware_groups", type_="foreignkey")
         actuators_group_to_type(batch_op)
+        batch_op.create_foreign_key(
+            "fk_actuator_states_ecosystem_uid_ecosystems",
+            "ecosystems", ["ecosystem_uid"], ["uid"],
+        )
+
+    # Share the groups between the ecosystems
+    with op.batch_alter_table("hardware_groups") as batch_op:
+        batch_op.drop_constraint(
+            "fk_hardware_groups_ecosystem_uid_ecosystems", type_="foreignkey")
+        batch_op.drop_constraint("pk_hardware_groups", type_="primary")
+        batch_op.drop_column("ecosystem_uid")
+        batch_op.add_column(sa.Column("id", sa.Integer(), nullable=False))
+        batch_op.create_primary_key("pk_hardware_groups", ["id"])
+        batch_op.create_unique_constraint("uq_hardware_groups_name", ["name"])
+
+    # Link the weather events to an actuator by name
+    with op.batch_alter_table("weather_events") as batch_op:
+        batch_op.alter_column(
+            "linked_actuator_group_name",
+            existing_type=sa.String(length=32),
+            type_=sa.String(length=16),
+            existing_nullable=True,
+        )
+        batch_op.alter_column(
+            "linked_actuator_group_name",
+            new_column_name="linked_actuator",
+            existing_type=sa.String(length=16),
+            existing_nullable=True,
+        )
+
+    # Link the climate parameters to the groups by id
+    with op.batch_alter_table("environment_parameters") as batch_op:
+        for direction in ("increase", "decrease"):
+            batch_op.drop_column(f"linked_actuator_group_{direction}_name")
+            batch_op.add_column(sa.Column(
+                f"linked_actuator_group_{direction}_id", sa.Integer(), nullable=True))
+    # In its own batch: SQLite skips a constraint on a column added in the same batch
+    with op.batch_alter_table("environment_parameters") as batch_op:
+        for direction in ("increase", "decrease"):
+            batch_op.create_foreign_key(
+                f"fk_environment_parameters_linked_actuator_group_{direction}_id_hardware_groups",
+                "hardware_groups", [f"linked_actuator_group_{direction}_id"], ["id"],
+            )
+
+    # Link the hardware to the groups by id
+    with op.batch_alter_table("association_hardware_groups") as batch_op:
+        batch_op.drop_constraint(
+            "uq_ecosystem_uid_hardware_uid_group_name", type_="unique")
+        batch_op.drop_constraint(
+            "fk_association_hardware_groups_ecosystem_uid_ecosystems", type_="foreignkey")
+        batch_op.drop_column("ecosystem_uid")
+        batch_op.drop_column("group_name")
+        batch_op.add_column(sa.Column("group_id", sa.Integer(), nullable=True))
+    # In its own batch: SQLite skips a constraint on a column added in the same batch
+    with op.batch_alter_table("association_hardware_groups") as batch_op:
+        batch_op.create_unique_constraint(
+            "uq_hardware_uid_group_id", ["hardware_uid", "group_id"])
+        batch_op.create_foreign_key(
+            "fk_association_hardware_groups_group_id_hardware_groups",
+            "hardware_groups", ["group_id"], ["id"],
+        )
 
 
 def upgrade_app() -> None:
@@ -160,7 +326,7 @@ def upgrade_archive() -> None:
 
 def downgrade_archive() -> None:
     # Rows of a custom group have no hardware type to go back to
-    table = sa.table("actuator_records_archive", sa.column("group"))
+    table = get_table("actuator_records_archive", "group")
     op.execute(
         table.delete().where(table.c.group.not_in(hardware_type_values))
     )
