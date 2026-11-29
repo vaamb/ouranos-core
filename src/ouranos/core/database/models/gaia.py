@@ -570,10 +570,16 @@ class ActuatorState(Base, UpsertCRUDMixin):
             "ecosystem_uid", "group",
             name="uq_actuator_states_ecosystem_uid"
         ),
+        # Dual foreign key constraint
+        sa.ForeignKeyConstraint(
+            ["ecosystem_uid", "group"],
+            ["hardware_groups.ecosystem_uid", "hardware_groups.name"],
+            name="fk_actuator_states_hardware_groups",
+        ),
     )
 
-    ecosystem_uid: Mapped[str] = mapped_column(sa.ForeignKey("ecosystems.uid"), primary_key=True)
-    group: Mapped[str] = mapped_column(sa.String(length=32), sa.ForeignKey("hardware_groups.name"), primary_key=True)
+    ecosystem_uid: Mapped[str] = mapped_column(sa.String(length=8), primary_key=True)
+    group: Mapped[str] = mapped_column(sa.String(length=32), primary_key=True)
     active: Mapped[bool] = mapped_column(default=False)
     mode: Mapped[gv.ActuatorMode] = mapped_column(default=gv.ActuatorMode.automatic)
     status: Mapped[bool] = mapped_column(default=False)
@@ -662,6 +668,17 @@ class EnvironmentParameter(Base, UpsertCRUDMixin):
             "ecosystem_uid", "parameter",
             name="uq_environment_parameters_ecosystem_uid"
         ),
+        # Dual foreign key constraints
+        sa.ForeignKeyConstraint(
+            ["ecosystem_uid", "linked_actuator_group_increase_name"],
+            ["hardware_groups.ecosystem_uid", "hardware_groups.name"],
+            name="fk_environment_parameters_increase_hardware_groups",
+        ),
+        sa.ForeignKeyConstraint(
+            ["ecosystem_uid", "linked_actuator_group_decrease_name"],
+            ["hardware_groups.ecosystem_uid", "hardware_groups.name"],
+            name="fk_environment_parameters_decrease_hardware_groups",
+        ),
     )
 
     ecosystem_uid: Mapped[str] = mapped_column(
@@ -671,21 +688,17 @@ class EnvironmentParameter(Base, UpsertCRUDMixin):
     night: Mapped[float] = mapped_column(sa.Float(precision=2))
     hysteresis: Mapped[float] = mapped_column(sa.Float(precision=2), default=0.0)
     alarm: Mapped[Optional[float]] = mapped_column(sa.Float(precision=2), default=None)
-    linked_actuator_group_increase_id: Mapped[Optional[int]] = \
-        mapped_column(sa.ForeignKey("hardware_groups.id"))
-    linked_actuator_group_decrease_id: Mapped[Optional[int]] = \
-        mapped_column(sa.ForeignKey("hardware_groups.id"))
+    linked_actuator_group_increase_name: Mapped[Optional[str]] = mapped_column(sa.String(length=32))
+    linked_actuator_group_decrease_name: Mapped[Optional[str]] = mapped_column(sa.String(length=32))
     linked_measure_id: Mapped[Optional[int]] = mapped_column(sa.ForeignKey("measures.id"))
 
     # relationships
     ecosystem: Mapped[Ecosystem] = relationship(
         back_populates="environment_parameters", lazy="selectin")
     linked_actuator_group_increase: Mapped[Optional[HardwareGroup]] = relationship(
-        back_populates="environment_parameters_increase", lazy="selectin",
-        primaryjoin="EnvironmentParameter.linked_actuator_group_increase_id == HardwareGroup.id")
+        lazy="selectin", foreign_keys=[ecosystem_uid, linked_actuator_group_increase_name])
     linked_actuator_group_decrease: Mapped[Optional[HardwareGroup]] = relationship(
-        back_populates="environment_parameters_decrease", lazy="selectin",
-        primaryjoin="EnvironmentParameter.linked_actuator_group_decrease_id == HardwareGroup.id")
+        lazy="selectin", foreign_keys=[ecosystem_uid, linked_actuator_group_decrease_name])
     linked_measure: Mapped[Optional[Measure]] = relationship(
         back_populates="environment_parameters", lazy="selectin")
 
@@ -712,23 +725,19 @@ class EnvironmentParameter(Base, UpsertCRUDMixin):
             cls,
             session: AsyncSession,
             /,
+            ecosystem_uid: str,
             linked_actuators: gv.ActuatorCoupleDict,
             values: gv.ClimateConfigDict,
     ) -> gv.ClimateConfigDict:
-        # Search id for actuator increasing
-        increase_name: str | None = linked_actuators["increase"]
-        if increase_name is not None:
-            actuator_increase = await HardwareGroup.get_or_create(session, name=increase_name)
-            values["linked_actuator_group_increase_id"] = actuator_increase.id  # ty: ignore[invalid-key]
-        else:
-            values["linked_actuator_group_increase_id"] = None  # ty: ignore[invalid-key]
-        # Search id for actuator decreasing
-        decrease_name: str | None = linked_actuators["decrease"]
-        if decrease_name is not None:
-            actuator_decrease = await HardwareGroup.get_or_create(session, name=decrease_name)
-            values["linked_actuator_group_decrease_id"] = actuator_decrease.id  # ty: ignore[invalid-key]
-        else:
-            values["linked_actuator_group_decrease_id"] = None  # ty: ignore[invalid-key]
+        for direction in ("increase", "decrease"):
+            actuator_group_name: str | None = linked_actuators[direction]
+            if actuator_group_name is None:
+                values[f"linked_actuator_group_{direction}_name"] = None  # ty: ignore[invalid-key]
+                continue
+            await HardwareGroup.create(
+                session, ecosystem_uid=ecosystem_uid, name=actuator_group_name,
+                _on_conflict_do="nothing")
+            values[f"linked_actuator_group_{direction}_name"] = actuator_group_name  # ty: ignore[invalid-key]
         return values
 
     @classmethod
@@ -747,7 +756,8 @@ class EnvironmentParameter(Base, UpsertCRUDMixin):
             values = await cls._link_measure(session, linked_measure, values)
         linked_actuators: gv.ActuatorCoupleDict | None = values.pop("linked_actuators", None)
         if linked_actuators is not None:
-            values = await cls._link_actuator_group(session, linked_actuators, values)
+            values = await cls._link_actuator_group(
+                session, lookup_keys["ecosystem_uid"], linked_actuators, values)
         await super().create(
             session, values=values, _on_conflict_do=_on_conflict_do, **lookup_keys)
 
@@ -768,7 +778,8 @@ class EnvironmentParameter(Base, UpsertCRUDMixin):
             values = await cls._link_measure(session, linked_measure, values)
         linked_actuators: gv.ActuatorCoupleDict | None = values.pop("linked_actuators", None)
         if linked_actuators is not None:
-            values = await cls._link_actuator_group(session, linked_actuators, values)
+            values = await cls._link_actuator_group(
+                session, lookup_keys["ecosystem_uid"], linked_actuators, values)
         await super().update(
             session, ecosystem_uid=ecosystem_uid, parameter=parameter, values=values)
 
@@ -804,14 +815,21 @@ class AssociationHardwareGroup(Base, UpsertCRUDMixin):
     __tablename__ = "association_hardware_groups"
     __table_args__ = (
         UniqueConstraint(
-            "hardware_uid", "group_id",
-            name="uq_hardware_uid_group_id",
+            "ecosystem_uid", "hardware_uid", "group_name",
+            name="uq_ecosystem_uid_hardware_uid_group_name",
+        ),
+        sa.ForeignKeyConstraint(
+            ["ecosystem_uid", "group_name"],
+            ["hardware_groups.ecosystem_uid", "hardware_groups.name"],
+            name="fk_association_hardware_groups_hardware_groups",
         ),
     )
 
     id: Mapped[int] = mapped_column(sa.Integer, primary_key=True)
+    ecosystem_uid: Mapped[str] = mapped_column(sa.String(length=8), sa.ForeignKey("ecosystems.uid"))
     hardware_uid: Mapped[str] = mapped_column(sa.String(length=16), sa.ForeignKey("hardware.uid"))
-    group_id: Mapped[str] = mapped_column(sa.Integer, sa.ForeignKey("hardware_groups.id"))
+    group_name: Mapped[str] = mapped_column(sa.String(length=32))
+
 
 class AssociationHardwareMeasure(Base, UpsertCRUDMixin):
     __tablename__ = "association_hardware_measures"
@@ -916,30 +934,33 @@ class Hardware(Base, CachedCRUDMixin, InConfigMixin):
             session: AsyncSession,
             groups_name: set[str],
     ) -> None:
-        # TODO: register actuator groups
         if "__type__" in groups_name:
             raise ValueError("__type__ is not a valid group name")
-        groups_to_add: list[int] = []
         for group_name in groups_name:
-            group = await HardwareGroup.get_or_create(session, name=group_name)
-            groups_to_add.append(group.id)
+            await HardwareGroup.create(
+                session, ecosystem_uid=self.ecosystem_uid, name=group_name,
+                _on_conflict_do="nothing")
         # Link the new groups
         if groups_name:
             await AssociationHardwareGroup.create_multiple(
                 session,
                 values=[{
+                    "ecosystem_uid": self.ecosystem_uid,
                     "hardware_uid": self.uid,
-                    "group_id": group_id,
-                } for group_id in groups_to_add],
+                    "group_name": group_name,
+                } for group_name in groups_name],
                 _on_conflict_do="nothing",
             )
 
         # Unlink the groups not linked anymore
         stmt = (
             delete(AssociationHardwareGroup)
-            .where(AssociationHardwareGroup.hardware_uid == self.uid)
+            .where(
+                (AssociationHardwareGroup.ecosystem_uid == self.ecosystem_uid)
+                & (AssociationHardwareGroup.hardware_uid == self.uid)
+            )
             # Must be kept separate or it won't compile properly
-            .where(AssociationHardwareGroup.group_id.not_in(groups_to_add))
+            .where(AssociationHardwareGroup.group_name.not_in(groups_name))
         )
         await session.execute(stmt)
 
@@ -1170,21 +1191,29 @@ class Actuator(Hardware):
 
 class HardwareGroup(Base, CachedCRUDMixin):
     __tablename__ = "hardware_groups"
-    _lookup_keys = ["name"]
+    _lookup_keys = ["ecosystem_uid", "name"]
     _cache = caches.cache_hardware_groups
 
-    id: Mapped[int] = mapped_column(primary_key=True)
-    name: Mapped[str] = mapped_column(sa.String(length=32), unique=True)
+    ecosystem_uid: Mapped[str] = mapped_column(sa.String(length=8), sa.ForeignKey("ecosystems.uid"), primary_key=True)
+    name: Mapped[str] = mapped_column(sa.String(length=32), primary_key=True)
 
     # relationships
     hardware: Mapped[list[Hardware]] = relationship(
         "Hardware", back_populates="groups", secondary=AssociationHardwareGroup.__table__)
     environment_parameters_increase: Mapped[list[EnvironmentParameter]] = relationship(
         back_populates="linked_actuator_group_increase",
-        primaryjoin="HardwareGroup.id == EnvironmentParameter.linked_actuator_group_increase_id")
+        foreign_keys=[
+            EnvironmentParameter.ecosystem_uid,
+            EnvironmentParameter.linked_actuator_group_increase_name
+        ],
+    )
     environment_parameters_decrease: Mapped[list[EnvironmentParameter]] = relationship(
         back_populates="linked_actuator_group_decrease",
-        primaryjoin="HardwareGroup.id == EnvironmentParameter.linked_actuator_group_decrease_id")
+        foreign_keys=[
+            EnvironmentParameter.ecosystem_uid,
+            EnvironmentParameter.linked_actuator_group_decrease_name
+        ],
+    )
 
     def __repr__(self) -> str:
         return f"<HardwareGroup({self.name})>"
@@ -1626,9 +1655,20 @@ class SensorAlarm(Base):
 class BaseActuatorRecord(Base, UpsertCRUDMixin):
     __abstract__ = True
 
+    @declared_attr.directive
+    def __table_args__(cls):
+        return (
+            # Dual foreign key constraint
+            sa.ForeignKeyConstraint(
+                ["ecosystem_uid", "group"],
+                ["hardware_groups.ecosystem_uid", "hardware_groups.name"],
+                name=f"fk_{cls.__tablename__}_hardware_groups",
+            ),
+        )
+
     id: Mapped[int] = mapped_column(primary_key=True)
     ecosystem_uid: Mapped[str] = mapped_column(sa.String(length=8), sa.ForeignKey("ecosystems.uid"), index=True)
-    group: Mapped[str] = mapped_column(sa.String(length=32), sa.ForeignKey("hardware_groups.name"), index=True)
+    group: Mapped[str] = mapped_column(sa.String(length=32), index=True)
     timestamp: Mapped[datetime] = mapped_column(UtcDateTime)
     active: Mapped[bool] = mapped_column(default=False)
     mode: Mapped[gv.ActuatorMode] = mapped_column(default=gv.ActuatorMode.automatic)

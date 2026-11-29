@@ -555,6 +555,7 @@ class TestInitializationDataExchange(EcosystemAware):
             input_data = gv.ClimateConfig(**g_data.climate)
             environment_parameter = await EnvironmentParameter.get(
                 session, ecosystem_uid=g_data.ecosystem_uid, parameter=g_data.climate["parameter"])
+            assert environment_parameter is not None
             assert environment_parameter.day == input_data.day
             assert environment_parameter.night == input_data.night
             assert environment_parameter.hysteresis == input_data.hysteresis

@@ -168,14 +168,16 @@ _EnvironmentParameterInfo = sqlalchemy_to_pydantic(
     base=BaseModel,
     exclude=[
         "ecosystem_uid",
-        "linked_actuator_group_decrease_id",
-        "linked_actuator_group_increase_id",
+        "linked_actuator_group_decrease_name",
+        "linked_actuator_group_increase_name",
         "linked_measure_id",
     ],
     extra_fields={
         "uid": (str, Field(validation_alias="ecosystem_uid")),
-        "linked_actuator_group_increase": (Optional[str], ...),
-        "linked_actuator_group_decrease": (Optional[str], ...),
+        "linked_actuator_group_decrease": (
+            Optional[str], Field(validation_alias="linked_actuator_group_decrease_name")),
+        "linked_actuator_group_increase": (
+            Optional[str], Field(validation_alias="linked_actuator_group_increase_name")),
         "linked_measure": (Optional[str], ...),
     },
 )
