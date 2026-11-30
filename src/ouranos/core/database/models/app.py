@@ -15,7 +15,7 @@ from argon2.exceptions import VerificationError
 import humanize
 import sqlalchemy as sa
 from sqlalchemy import (
-    and_, delete, insert, or_, Select, select, Table, UnaryExpression,
+    and_, delete, insert, or_, Select, select, UnaryExpression,
     UniqueConstraint, update)
 from sqlalchemy.ext.asyncio import AsyncAttrs, AsyncSession
 from sqlalchemy.orm import Mapped, mapped_column, relationship
@@ -204,15 +204,16 @@ class AnonymousUser(UserMixin):
 anonymous_user = AnonymousUser()
 
 
-AssociationUserRecap = Table(
-    "association_user_recap",
-    Base.metadata,
-    sa.Column("id", sa.Integer, primary_key=True),
-    sa.Column("user_uid", sa.Integer, sa.ForeignKey("users.id")),
-    sa.Column("channel_id", sa.Integer, sa.ForeignKey("communication_channels.id")),
-    UniqueConstraint("user_uid", "channel_id", name="uq_user_uid_channel_id"),
-    info={"bind_key": "app"}
-)
+class AssociationUserRecap(Base, UpsertCRUDMixin):
+    __tablename__ = "association_user_recap"
+    __bind_key__ = "app"
+    __table_args__ = (
+        UniqueConstraint("user_uid", "channel_id", name="uq_user_uid_channel_id"),
+    )
+
+    id: Mapped[int] = mapped_column(sa.Integer, primary_key=True)
+    user_uid: Mapped[int] = mapped_column(sa.Integer, sa.ForeignKey("users.id"))
+    channel_id: Mapped[int] = mapped_column(sa.Integer, sa.ForeignKey("communication_channels.id"))
 
 
 class UserTokenInfoDict(TypedDict):
@@ -256,7 +257,7 @@ class User(Base, UserMixin):
     # relationship
     role: Mapped["Role"] = relationship(back_populates="users", lazy="selectin")
     recap_channels: Mapped[list["CommunicationChannel"]] = relationship(
-        back_populates="users", secondary=AssociationUserRecap)
+        back_populates="users", secondary=AssociationUserRecap.__table__)
     calendar: Mapped[list["CalendarEvent"]] = relationship(back_populates="user")
 
     # ---------------------------------------------------------------------------
@@ -955,8 +956,8 @@ class CommunicationChannel(Base):
     status: Mapped[bool] = mapped_column(default=False)
 
     # relationship
-    users: Mapped[list["User"]] = relationship(back_populates="recap_channels",
-                                               secondary=AssociationUserRecap)
+    users: Mapped[list[User]] = relationship(
+        back_populates="recap_channels", secondary=AssociationUserRecap.__table__)
 
     @classmethod
     async def get(cls, session: AsyncSession, name: str) -> Self | None:
@@ -1237,37 +1238,40 @@ class ModificationType(StrEnum):
     update = enum.auto()
 
 
-AssociationWikiTagTopic = Table(
-    "association_wiki_tag_topic",
-    Base.metadata,
-    sa.Column("id", sa.Integer, primary_key=True),
-    sa.Column("tag_id", sa.Integer, sa.ForeignKey("wiki_tags.id")),
-    sa.Column("topic_id", sa.Integer, sa.ForeignKey("wiki_topics.id")),
-    UniqueConstraint("tag_id", "topic_id", name="uq_tag_id_topic_id"),
-    info={"bind_key": "app"},
-)
+class AssociationWikiTagTopic(Base, UpsertCRUDMixin):
+    __tablename__ = "association_wiki_tag_topic"
+    __bind_key__ = "app"
+    __table_args__ = (
+        UniqueConstraint("tag_id", "topic_id", name="uq_tag_id_topic_id"),
+    )
+
+    id: Mapped[int] = mapped_column(sa.Integer, primary_key=True)
+    tag_id: Mapped[int] = mapped_column(sa.Integer, sa.ForeignKey("wiki_tags.id"))
+    topic_id: Mapped[int] = mapped_column(sa.Integer, sa.ForeignKey("wiki_topics.id"))
 
 
-AssociationWikiTagArticle = Table(
-    "association_wiki_tag_article",
-    Base.metadata,
-    sa.Column("id", sa.Integer, primary_key=True),
-    sa.Column("tag_id", sa.Integer, sa.ForeignKey("wiki_tags.id")),
-    sa.Column("article_id", sa.Integer, sa.ForeignKey("wiki_articles.id")),
-    UniqueConstraint("tag_id", "article_id", name="uq_tag_id_article_id"),
-    info={"bind_key": "app"},
-)
+class AssociationWikiTagArticle(Base, UpsertCRUDMixin):
+    __tablename__ = "association_wiki_tag_article"
+    __bind_key__ = "app"
+    __table_args__ = (
+        UniqueConstraint("tag_id", "article_id", name="uq_tag_id_article_id"),
+    )
+
+    id: Mapped[int] = mapped_column(sa.Integer, primary_key=True)
+    tag_id: Mapped[int] = mapped_column(sa.ForeignKey("wiki_tags.id"))
+    article_id: Mapped[int] = mapped_column(sa.ForeignKey("wiki_articles.id"))
 
 
-AssociationWikiTagPicture = Table(
-    "association_wiki_tag_picture",
-    Base.metadata,
-    sa.Column("id", sa.Integer, primary_key=True),
-    sa.Column("tag_id", sa.Integer, sa.ForeignKey("wiki_tags.id")),
-    sa.Column("picture_id", sa.Integer, sa.ForeignKey("wiki_pictures.id")),
-    UniqueConstraint("tag_id", "picture_id", name="uq_tag_id_picture_id"),
-    info={"bind_key": "app"},
-)
+class AssociationWikiTagPicture(Base, UpsertCRUDMixin):
+    __tablename__ = "association_wiki_tag_picture"
+    __bind_key__ = "app"
+    __table_args__ = (
+        UniqueConstraint("tag_id", "picture_id", name="uq_tag_id_picture_id"),
+    )
+
+    id: Mapped[int] = mapped_column(sa.Integer, primary_key=True)
+    tag_id: Mapped[int] = mapped_column(sa.ForeignKey("wiki_tags.id"))
+    picture_id: Mapped[int] = mapped_column(sa.ForeignKey("wiki_pictures.id"))
 
 
 class WikiTag(Base, UpsertCRUDMixin, AsyncAttrs):
@@ -1283,11 +1287,11 @@ class WikiTag(Base, UpsertCRUDMixin, AsyncAttrs):
 
     # relationship
     topics: Mapped[list[WikiTopic]] = relationship(
-        back_populates="tags", secondary=AssociationWikiTagTopic)
+        back_populates="tags", secondary=AssociationWikiTagTopic.__table__)
     articles: Mapped[list[WikiArticle]] = relationship(
-        back_populates="tags", secondary=AssociationWikiTagArticle)
+        back_populates="tags", secondary=AssociationWikiTagArticle.__table__)
     pictures: Mapped[list[WikiPicture]] = relationship(
-        back_populates="tags", secondary=AssociationWikiTagPicture)
+        back_populates="tags", secondary=AssociationWikiTagPicture.__table__)
 
     @classmethod
     async def create(
@@ -1316,6 +1320,10 @@ class WikiTag(Base, UpsertCRUDMixin, AsyncAttrs):
             session, values=values, _on_conflict_do=_on_conflict_do)
 
 
+AssociationWikiTagTables = (
+    AssociationWikiTagTopic | AssociationWikiTagArticle | AssociationWikiTagPicture)
+
+
 class WikiTagged:
     if t.TYPE_CHECKING:
         id: int
@@ -1341,15 +1349,22 @@ class WikiTagged:
 
     async def attach_tags(
             self,
-            session:AsyncSession,
-            secondary_table: Table,
-            secondary_key_obj,
+            session: AsyncSession,
+            association: type[AssociationWikiTagTables],
+            object_key: str,
             tags_name: list[str],
     ) -> None:
+        """Replace the tags attached to the object.
+
+        :param association: the association model linking the tags to the
+                            object's model
+        :param object_key: the name of the `association` column referencing
+                           the object
+        """
         # Clear all tags
         stmt = (
-            delete(secondary_table)
-            .where(secondary_key_obj == self.id)
+            delete(association)
+            .where(getattr(association, object_key) == self.id)
         )
         await session.execute(stmt)
         # Attach the tags
@@ -1360,11 +1375,12 @@ class WikiTagged:
             if tag is None:
                 await WikiTag.create(session, name=tag_name)
                 tag = await WikiTag.get(session, name=tag_name)
-            stmt = (
-                insert(AssociationWikiTagTopic)
-                .values(topic_id=self.id, tag_id=tag.id)
+            assert tag is not None
+            await association.create(
+                session,
+                **{object_key: self.id, "tag_id": tag.id},
+                _on_conflict_do="nothing",
             )
-            await session.execute(stmt)
 
 
 class WikiObject:
@@ -1397,7 +1413,7 @@ class WikiTopic(Base, WikiTagged, UpsertCRUDMixin, WikiObject):
     # relationship
     articles: Mapped[list[WikiArticle]] = relationship(back_populates="topic")
     tags: Mapped[list[WikiTag]] = relationship(
-        back_populates="topics", secondary=AssociationWikiTagTopic, lazy="selectin")
+        back_populates="topics", secondary=AssociationWikiTagTopic.__table__, lazy="selectin")
 
     def __repr__(self) -> str:
         return f"<WikiTopic({self.name}, path={self.path})>"
@@ -1432,8 +1448,7 @@ class WikiTopic(Base, WikiTagged, UpsertCRUDMixin, WikiObject):
         if tags_name:
             topic = await cls.get(session, **lookup_keys)
             await topic.attach_tags(
-                session, AssociationWikiTagTopic,
-                AssociationWikiTagTopic.c.topic_id, tags_name)
+                session, AssociationWikiTagTopic, "topic_id", tags_name)
 
     @classmethod
     async def update(
@@ -1449,8 +1464,7 @@ class WikiTopic(Base, WikiTagged, UpsertCRUDMixin, WikiObject):
         if tags_name:
             topic = await cls.get(session, **lookup_keys)
             await topic.attach_tags(
-                session, AssociationWikiTagTopic,
-                AssociationWikiTagTopic.c.topic_id, tags_name)
+                session, AssociationWikiTagTopic, "topic_id", tags_name)
 
     @classmethod
     async def delete(
@@ -1501,7 +1515,7 @@ class WikiArticle(Base, WikiTagged, UpsertCRUDMixin, WikiObject):
     modifications: Mapped[list[WikiArticleModification]] = relationship(back_populates="article")
     pictures: Mapped[list[WikiPicture]] = relationship(back_populates="article")
     tags: Mapped[list[WikiTag]] = relationship(
-        back_populates="articles", secondary=AssociationWikiTagArticle, lazy="selectin")
+        back_populates="articles", secondary=AssociationWikiTagArticle.__table__, lazy="selectin")
 
     def __repr__(self) -> str:
         return (
@@ -1591,8 +1605,7 @@ class WikiArticle(Base, WikiTagged, UpsertCRUDMixin, WikiObject):
         assert article is not None
         if tags_name:
             await article.attach_tags(
-                session, AssociationWikiTagArticle,
-                AssociationWikiTagArticle.c.article_id, tags_name)
+                session, AssociationWikiTagArticle, "article_id", tags_name)
         # Create the article modification
         await WikiArticleModification.create(
             session,
@@ -1670,8 +1683,7 @@ class WikiArticle(Base, WikiTagged, UpsertCRUDMixin, WikiObject):
         assert article is not None
         if tags_name:
             await article.attach_tags(
-                session, AssociationWikiTagArticle,
-                AssociationWikiTagArticle.c.article_id, tags_name)
+                session, AssociationWikiTagArticle, "article_id", tags_name)
         # Create the article modification
         await WikiArticleModification.create(
             session,
@@ -1814,7 +1826,7 @@ class WikiPicture(Base, WikiTagged, UpsertCRUDMixin, WikiObject):
     # relationship
     article: Mapped[WikiArticle] = relationship(back_populates="pictures", lazy="selectin")
     tags: Mapped[list[WikiTag]] = relationship(
-        back_populates="pictures", secondary=AssociationWikiTagPicture, lazy="selectin")
+        back_populates="pictures", secondary=AssociationWikiTagPicture.__table__, lazy="selectin")
 
     def __repr__(self) -> str:
         return (
@@ -1916,15 +1928,14 @@ class WikiPicture(Base, WikiTagged, UpsertCRUDMixin, WikiObject):
         tags_name: list[str] = values.pop("tags_name", [])
         await super().create(
             session, values=values, _on_conflict_do=_on_conflict_do, **lookup_keys)
-        if tags_name:
-            await article.attach_tags(
-                session, AssociationWikiTagPicture,
-                AssociationWikiTagPicture.c.picture_id, tags_name)
-        # Save the picture content
         picture = await cls.get(
             session, topic_name=topic_name, article_name=article_name, name=name)
         # Picture shouldn't be None as it was created just before
         assert picture is not None
+        if tags_name:
+            await picture.attach_tags(
+                session, AssociationWikiTagPicture, "picture_id", tags_name)
+        # Save the picture content
         await picture.set_image(content)
 
     @classmethod
