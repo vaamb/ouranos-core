@@ -892,13 +892,10 @@ class Hardware(Base, CachedCRUDMixin, InConfigMixin):
         if measures_to_attach:
             await AssociationHardwareMeasure.create_multiple(
                 session,
-                values=[
-                    {
-                        "hardware_uid": self.uid,
-                        "measure_id": measure_id,
-                    }
-                    for measure_id in measures_to_attach
-                ],
+                values=[{
+                    "hardware_uid": self.uid,
+                    "measure_id": measure_id,
+                } for measure_id in measures_to_attach],
                 _on_conflict_do="nothing",
             )
 
@@ -926,13 +923,10 @@ class Hardware(Base, CachedCRUDMixin, InConfigMixin):
         if groups_name:
             await AssociationHardwareGroup.create_multiple(
                 session,
-                values=[
-                    {
-                        "hardware_uid": self.uid,
-                        "group_id": group_id,
-                    }
-                    for group_id in groups_to_add
-                ],
+                values=[{
+                    "hardware_uid": self.uid,
+                    "group_id": group_id,
+                } for group_id in groups_to_add],
                 _on_conflict_do="nothing",
             )
 
@@ -1253,13 +1247,10 @@ class Plant(Base, CachedCRUDMixin, InConfigMixin):
         if hardware_to_attach:
             await AssociationHardwarePlant.create_multiple(
                 session,
-                values=[
-                    {
-                        "hardware_uid": hardware_uid,
-                        "plant_uid": self.uid,
-                    }
-                    for hardware_uid in hardware_to_attach
-                ],
+                values=[{
+                    "hardware_uid": hardware_uid,
+                    "plant_uid": self.uid,
+                } for hardware_uid in hardware_to_attach],
                 _on_conflict_do="nothing",
             )
 
