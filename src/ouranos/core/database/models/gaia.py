@@ -875,15 +875,8 @@ class Hardware(Base, CachedCRUDMixin, InConfigMixin):
             session: AsyncSession,
             measures: list[gv.Measure] | list[gv.MeasureDict],
     ) -> None:
-        # Get measures already attached to the hardware
-        stmt = (
-            select(AssociationHardwareMeasure.measure_id)
-            .where(AssociationHardwareMeasure.hardware_uid == self.uid)
-        )
-        result = await session.execute(stmt)
-        measures_still_attached: set[int] = {row[0] for row in result.all()}
-        # Accumulator for measures to add
-        measures_to_add: list[dict[str, str | int]] = []
+        # Accumulator for measures to attach
+        measures_to_attach: list[int] = []
         for m in measures:
             if hasattr(m, "model_dump"):
                 m = m.model_dump()  # ty: ignore[call-non-callable]
@@ -894,65 +887,63 @@ class Hardware(Base, CachedCRUDMixin, InConfigMixin):
             if measure.unit != m["unit"]:
                 await Measure.update(session, name=m["name"], values={"unit": m["unit"]})
                 measure = await Measure.get(session, name=m["name"])
-            if measure.id in measures_still_attached:
-                measures_still_attached.remove(measure.id)
-            else:
-                measures_to_add.append({
-                    "hardware_uid": self.uid,
-                    "measure_id": measure.id,
-                })
+            measures_to_attach.append(measure.id)
         # Link the new measures
-        if measures_to_add:
+        if measures_to_attach:
             await AssociationHardwareMeasure.create_multiple(
-                session, measures_to_add)
-        # Unlink the measures not linked anymore
-        if measures_still_attached:
-            stmt = (
-                delete(AssociationHardwareMeasure)
-                .where(AssociationHardwareMeasure.hardware_uid == self.uid)
-                # Must be kept separate or it won't compile properly
-                .where(AssociationHardwareMeasure.measure_id.in_(measures_still_attached))
+                session,
+                values=[
+                    {
+                        "hardware_uid": self.uid,
+                        "measure_id": measure_id,
+                    }
+                    for measure_id in measures_to_attach
+                ],
+                _on_conflict_do="nothing",
             )
-            await session.execute(stmt)
+
+        # Unlink the measures not linked anymore
+        stmt = (
+            delete(AssociationHardwareMeasure)
+            .where(AssociationHardwareMeasure.hardware_uid == self.uid)
+            # Must be kept separate or it won't compile properly
+            .where(AssociationHardwareMeasure.measure_id.not_in(measures_to_attach))
+        )
+        await session.execute(stmt)
 
     async def attach_groups(
             self,
             session: AsyncSession,
-            groups: set[str],
+            groups_name: set[str],
     ) -> None:
-        # Get groups already attached to the hardware
-        stmt = (
-            select(AssociationHardwareGroup.group_id)
-            .where(AssociationHardwareGroup.hardware_uid == self.uid)
-        )
-        result = await session.execute(stmt)
-        groups_still_attached: set[int] = {row[0] for row in result.all()}
-        # Accumulator for groups to add
-        groups_to_add: list[dict[str, str | int]] = []
-        for g in groups:
-            if g == "__type__":
-                raise ValueError("__type__ is not a valid group name")
-            group = await HardwareGroup.get_or_create(session, name=g)
-            if group.id in groups_still_attached:
-                groups_still_attached.remove(group.id)
-            else:
-                groups_to_add.append({
-                    "hardware_uid": self.uid,
-                    "group_id": group.id,
-                })
+        if "__type__" in groups_name:
+            raise ValueError("__type__ is not a valid group name")
+        groups_to_add: list[int] = []
+        for group_name in groups_name:
+            group = await HardwareGroup.get_or_create(session, name=group_name)
+            groups_to_add.append(group.id)
         # Link the new groups
-        if groups_to_add:
+        if groups_name:
             await AssociationHardwareGroup.create_multiple(
-                session, groups_to_add)
-        # Unlink the groups not linked anymore
-        if groups_still_attached:
-            stmt = (
-                delete(AssociationHardwareGroup)
-                .where(AssociationHardwareGroup.hardware_uid == self.uid)
-                # Must be kept separate or it won't compile properly
-                .where(AssociationHardwareGroup.group_id.in_(groups_still_attached))
+                session,
+                values=[
+                    {
+                        "hardware_uid": self.uid,
+                        "group_id": group_id,
+                    }
+                    for group_id in groups_to_add
+                ],
+                _on_conflict_do="nothing",
             )
-            await session.execute(stmt)
+
+        # Unlink the groups not linked anymore
+        stmt = (
+            delete(AssociationHardwareGroup)
+            .where(AssociationHardwareGroup.hardware_uid == self.uid)
+            # Must be kept separate or it won't compile properly
+            .where(AssociationHardwareGroup.group_id.not_in(groups_to_add))
+        )
+        await session.execute(stmt)
 
     @classmethod
     async def create(  # ty: ignore[invalid-method-override]
@@ -1248,46 +1239,42 @@ class Plant(Base, CachedCRUDMixin, InConfigMixin):
             session: AsyncSession,
             hardware_uids: list[str],
     ) -> None:
-        # Get hardware already attached to the plant
-        stmt = (
-            select(AssociationHardwarePlant.hardware_uid)
-            .where(AssociationHardwarePlant.plant_uid == self.uid)
-        )
-        result = await session.execute(stmt)
-        hardware_still_attached: set[str] = {row[0] for row in result.all()}
-        # Accumulator for hardware to add
-        hardware_to_add: list[dict[str, str]] = []
+        # Accumulator for hardware to attach
+        hardware_to_attach: list[str] = []
         for hardware_uid in hardware_uids:
             hardware: Hardware | None = await Hardware.get(session, uid=hardware_uid)
             if hardware is None:
                 raise RuntimeError("Hardware should be registered before plants")
-            if hardware.uid in hardware_still_attached:
-                hardware_still_attached.remove(hardware.uid)
-            else:
-                hardware_to_add.append({
-                    "hardware_uid": hardware.uid,
-                    "plant_uid": self.uid
-                })
-                # Clear the cache of the hardware added
-                hardware_hash_key = create_hashable_key(uid=hardware.uid)
-                Hardware._cache.pop(hardware_hash_key, None)
+            hardware_to_attach.append(hardware.uid)
+            # Clear the cache of the hardware attached
+            hardware_hash_key = create_hashable_key(uid=hardware.uid)
+            Hardware._cache.pop(hardware_hash_key, None)
         # Link the new hardware
-        if hardware_to_add:
+        if hardware_to_attach:
             await AssociationHardwarePlant.create_multiple(
-                session, hardware_to_add)
-        # Unlink the hardware not linked anymore
-        if hardware_still_attached:
-            stmt = (
-                delete(AssociationHardwarePlant)
-                .where(AssociationHardwarePlant.plant_uid == self.uid)
-                # Must be kept separate or it won't compile properly
-                .where(AssociationHardwarePlant.hardware_uid.in_(hardware_still_attached))
+                session,
+                values=[
+                    {
+                        "hardware_uid": hardware_uid,
+                        "plant_uid": self.uid,
+                    }
+                    for hardware_uid in hardware_to_attach
+                ],
+                _on_conflict_do="nothing",
             )
-            await session.execute(stmt)
-            # Clear the cache of the hardware removed
-            for hardware_uid in hardware_still_attached:
-                hardware_hash_key = create_hashable_key(uid=hardware_uid)
-                Hardware._cache.pop(hardware_hash_key, None)
+
+        # Unlink the hardware not linked anymore
+        stmt = (
+            delete(AssociationHardwarePlant)
+            .where(AssociationHardwarePlant.plant_uid == self.uid)
+            # Must be kept separate or it won't compile properly
+            .where(AssociationHardwarePlant.hardware_uid.not_in(hardware_to_attach))
+        )
+        result = await session.execute(stmt)
+        # Clear the cache of the hardware removed. Which ones were removed is
+        # unknown without a prior SELECT, so clear the whole cache
+        if result.rowcount:  # ty: ignore[unresolved-attribute]
+            Hardware._cache.clear()
 
     @classmethod
     async def create(  # ty: ignore[invalid-method-override]  # see `UpsertCRUDMixin.create()`
