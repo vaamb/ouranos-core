@@ -967,9 +967,9 @@ class Hardware(Base, CachedCRUDMixin, InConfigMixin):
             hardware = await cls.get(session, **lookup_keys)
             assert hardware is not None
             if measures is not None:
-                await hardware.attach_measures(session, measures)  # ty: ignore[invalid-argument-type]
+                await hardware.attach_measures(session, measures)
             if groups is not None:
-                await hardware.attach_groups(session, set(groups))  # ty: ignore[invalid-argument-type]
+                await hardware.attach_groups(session, set(groups))
             # Clear cache as measures and/or groups have been added
             hash_key = create_hashable_key(**lookup_keys)
             cls._cache.pop(hash_key, None)
@@ -1300,7 +1300,7 @@ class Plant(Base, CachedCRUDMixin, InConfigMixin):
         if hardware is not None:
             plant = await cls.get(session, **lookup_keys)
             assert plant is not None
-            await plant.attach_hardware(session, hardware)  # ty: ignore[invalid-argument-type]
+            await plant.attach_hardware(session, hardware)
             # Clear cache as hardware have been added
             hash_key = create_hashable_key(**lookup_keys)
             cls._cache.pop(hash_key, None)
