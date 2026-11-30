@@ -857,17 +857,15 @@ class Hardware(Base, CachedCRUDMixin, InConfigMixin):
             f"ecosystem_uid={self.ecosystem_uid})>"
         )
 
-    @classmethod
     async def attach_measures(
-            cls,
+            self,
             session: AsyncSession,
-            hardware_uid: str,
             measures: list[gv.Measure] | list[gv.MeasureDict],
     ) -> None:
         # Get measures already attached to the hardware
         stmt = (
             select(AssociationHardwareMeasure.c.measure_id)
-            .where(AssociationHardwareMeasure.c.hardware_uid == hardware_uid)
+            .where(AssociationHardwareMeasure.c.hardware_uid == self.uid)
         )
         result = await session.execute(stmt)
         measures_still_attached: set[int] = {row[0] for row in result.all()}
@@ -887,7 +885,7 @@ class Hardware(Base, CachedCRUDMixin, InConfigMixin):
                 measures_still_attached.remove(measure.id)
             else:
                 measures_to_add.append({
-                    "hardware_uid": hardware_uid,
+                    "hardware_uid": self.uid,
                     "measure_id": measure.id,
                 })
         # Link the new measures
@@ -901,23 +899,21 @@ class Hardware(Base, CachedCRUDMixin, InConfigMixin):
         if measures_still_attached:
             stmt = (
                 delete(AssociationHardwareMeasure)
-                .where(AssociationHardwareMeasure.c.hardware_uid == hardware_uid)
+                .where(AssociationHardwareMeasure.c.hardware_uid == self.uid)
                 # Must be kept separate or it won't compile properly
                 .where(AssociationHardwareMeasure.c.measure_id.in_(measures_still_attached))
             )
             await session.execute(stmt)
 
-    @classmethod
     async def attach_groups(
-            cls,
+            self,
             session: AsyncSession,
-            hardware_uid: str,
             groups: set[str],
     ) -> None:
         # Get groups already attached to the hardware
         stmt = (
             select(AssociationHardwareGroup.c.group_id)
-            .where(AssociationHardwareGroup.c.hardware_uid == hardware_uid)
+            .where(AssociationHardwareGroup.c.hardware_uid == self.uid)
         )
         result = await session.execute(stmt)
         groups_still_attached: set[int] = {row[0] for row in result.all()}
@@ -931,7 +927,7 @@ class Hardware(Base, CachedCRUDMixin, InConfigMixin):
                 groups_still_attached.remove(group.id)
             else:
                 groups_to_add.append({
-                    "hardware_uid": hardware_uid,
+                    "hardware_uid": self.uid,
                     "group_id": group.id,
                 })
         # Link the new groups
@@ -945,7 +941,7 @@ class Hardware(Base, CachedCRUDMixin, InConfigMixin):
         if groups_still_attached:
             stmt = (
                 delete(AssociationHardwareGroup)
-                .where(AssociationHardwareGroup.c.hardware_uid == hardware_uid)
+                .where(AssociationHardwareGroup.c.hardware_uid == self.uid)
                 # Must be kept separate or it won't compile properly
                 .where(AssociationHardwareGroup.c.group_id.in_(groups_still_attached))
             )
@@ -967,11 +963,13 @@ class Hardware(Base, CachedCRUDMixin, InConfigMixin):
         values.pop("plants", None)
         await super().create(
             session, values=values, _on_conflict_do=_on_conflict_do, **lookup_keys)
-        if measures is not None:
-            await cls.attach_measures(session, lookup_keys["uid"], measures)  # ty: ignore[invalid-argument-type]
-        if groups is not None:
-            await cls.attach_groups(session, lookup_keys["uid"], set(groups))  # ty: ignore[invalid-argument-type]
         if measures is not None or groups is not None:
+            hardware = await cls.get(session, **lookup_keys)
+            assert hardware is not None
+            if measures is not None:
+                await hardware.attach_measures(session, measures)
+            if groups is not None:
+                await hardware.attach_groups(session, set(groups))
             # Clear cache as measures and/or groups have been added
             hash_key = create_hashable_key(**lookup_keys)
             cls._cache.pop(hash_key, None)
@@ -993,11 +991,13 @@ class Hardware(Base, CachedCRUDMixin, InConfigMixin):
         groups: list[str] | None = values.pop("groups", None)
         values.pop("plants", None)
         await super().update(session, uid=uid, values=values)
-        if measures is not None:
-            await cls.attach_measures(session, uid, measures)
-        if groups is not None:
-            await cls.attach_groups(session, uid, set(groups))
         if measures is not None or groups is not None:
+            hardware = await cls.get(session, **lookup_keys)
+            assert hardware is not None
+            if measures is not None:
+                await hardware.attach_measures(session, measures)
+            if groups is not None:
+                await hardware.attach_groups(session, set(groups))
             # Clear cache as measures and/or groups have been added
             hash_key = create_hashable_key(uid=uid, **lookup_keys)
             cls._cache.pop(hash_key, None)
@@ -1236,17 +1236,15 @@ class Plant(Base, CachedCRUDMixin, InConfigMixin):
             f"ecosystem_uid={self.ecosystem_uid})>"
         )
 
-    @classmethod
     async def attach_hardware(
-            cls,
+            self,
             session: AsyncSession,
-            plant_uid: str,
             hardware_uids: list[str],
     ) -> None:
         # Get hardware already attached to the plant
         stmt = (
             select(AssociationHardwarePlant.c.hardware_uid)
-            .where(AssociationHardwarePlant.c.plant_uid == plant_uid)
+            .where(AssociationHardwarePlant.c.plant_uid == self.uid)
         )
         result = await session.execute(stmt)
         hardware_still_attached: set[str] = {row[0] for row in result.all()}
@@ -1261,7 +1259,7 @@ class Plant(Base, CachedCRUDMixin, InConfigMixin):
             else:
                 hardware_to_add.append({
                     "hardware_uid": hardware.uid,
-                    "plant_uid": plant_uid
+                    "plant_uid": self.uid
                 })
                 # Clear the cache of the hardware added
                 hardware_hash_key = create_hashable_key(uid=hardware.uid)
@@ -1277,7 +1275,7 @@ class Plant(Base, CachedCRUDMixin, InConfigMixin):
         if hardware_still_attached:
             stmt = (
                 delete(AssociationHardwarePlant)
-                .where(AssociationHardwarePlant.c.plant_uid == plant_uid)
+                .where(AssociationHardwarePlant.c.plant_uid == self.uid)
                 # Must be kept separate or it won't compile properly
                 .where(AssociationHardwarePlant.c.hardware_uid.in_(hardware_still_attached))
             )
@@ -1300,7 +1298,9 @@ class Plant(Base, CachedCRUDMixin, InConfigMixin):
         hardware = values.pop("hardware", None)
         await super().create(session, values=values, _on_conflict_do=_on_conflict_do, **lookup_keys)
         if hardware is not None:
-            await cls.attach_hardware(session, lookup_keys["uid"], hardware)  # ty: ignore[invalid-argument-type]
+            plant = await cls.get(session, **lookup_keys)
+            assert plant is not None
+            await plant.attach_hardware(session, hardware)
             # Clear cache as hardware have been added
             hash_key = create_hashable_key(**lookup_keys)
             cls._cache.pop(hash_key, None)
@@ -1321,7 +1321,9 @@ class Plant(Base, CachedCRUDMixin, InConfigMixin):
         hardware = values.pop("hardware", None)
         await super().update(session, uid=uid, values=values)
         if hardware is not None:
-            await cls.attach_hardware(session, uid, hardware)
+            plant = await cls.get(session, **lookup_keys)
+            assert plant is not None
+            await plant.attach_hardware(session, hardware)
             # Clear cache as hardware have been added
             hash_key = create_hashable_key(uid=uid, **lookup_keys)
             cls._cache.pop(hash_key, None)
