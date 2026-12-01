@@ -775,6 +775,63 @@ class TestInitializationDataExchange(EcosystemAware):
             assert hardware.measures == []
             assert hardware.groups == []
 
+    async def test_on_hardware_actuator_states(
+            self,
+            events_handler: GaiaEvents,
+            db: AsyncSQLAlchemyWrapper,
+    ):
+        """Test that actuator states follow the groups of the actuators.
+
+        Verifies that:
+        - Each group of an actuator gets a state, a group of sensors gets none
+        - A group still used by another actuator keeps its state untouched
+        - A sensor leaving a group doesn't remove the group's state
+        - A group no actuator uses anymore loses its state
+        """
+        def actuator(uid: str, type_: gv.HardwareType, groups: list[str]) -> dict:
+            return {
+                **g_data.hardware_data,
+                "uid": uid,
+                "name": uid,
+                "type": type_.name,
+                "groups": groups,
+                "measures": [],
+                "plants": [],
+            }
+
+        async def state_groups() -> set[str]:
+            async with db.scoped_session() as session:
+                states = await ActuatorState.get_multiple(
+                    session, ecosystem_uid=g_data.ecosystem_uid)
+                return {state.group for state in states}
+
+        light_1 = actuator("light1Uid0123456", gv.HardwareType.light, ["light", "day"])
+        light_2 = actuator("light2Uid0123456", gv.HardwareType.light, ["light"])
+        heater = actuator("heaterUid0123456", gv.HardwareType.heater, ["heater"])
+        sensor = {**g_data.hardware_data, "groups": ["thermometers", "light"]}
+        await events_handler.on_hardware(
+            g_data.engine_sid,
+            [g_data.wrap_ecosystem_data_payload([light_1, light_2, heater, sensor])])
+        assert await state_groups() == {"light", "day", "heater"}
+
+        # Gaia puts the light in manual mode
+        async with db.scoped_session() as session:
+            await ActuatorState.update_or_create(
+                session, ecosystem_uid=g_data.ecosystem_uid, group="light",
+                values={"mode": gv.ActuatorMode.manual})
+
+        # The first light leaves "light" and "day", the sensor leaves "light"
+        light_1 = {**light_1, "groups": ["lamp"]}
+        sensor = {**sensor, "groups": ["thermometers"]}
+        await events_handler.on_hardware(
+            g_data.engine_sid,
+            [g_data.wrap_ecosystem_data_payload([light_1, light_2, heater, sensor])])
+        assert await state_groups() == {"light", "lamp", "heater"}
+        async with db.scoped_session() as session:
+            light_state = await ActuatorState.get(
+                session, ecosystem_uid=g_data.ecosystem_uid, group="light")
+            assert light_state.mode == gv.ActuatorMode.manual
+
     async def test_on_plants_detach(
             self,
             events_handler: GaiaEvents,
