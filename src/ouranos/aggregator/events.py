@@ -3,6 +3,7 @@ from __future__ import annotations
 from datetime import datetime, timezone
 from functools import wraps
 import logging
+import sys
 from types import FunctionType
 import typing as t
 from typing import (
@@ -27,9 +28,13 @@ from ouranos.core.database.models.gaia import (
     ActuatorRecord, ActuatorState, CameraPicture, Chaos, CrudRequest, Ecosystem,
     Engine, EnvironmentParameter, Hardware, NycthemeralCycle,
     Place, Plant, SensorAlarm, SensorDataRecord, SensorDataCache, WeatherEvent)
-from ouranos.core.database.models.utils import Within
 from ouranos.core.exceptions import NotRegisteredError
 from ouranos.core.utils import format_error, humanize_list, Tokenizer, validate_uid
+
+if sys.version_info < (3, 13):
+    from typing_extensions import deprecated
+else:
+    from warnings import deprecated
 
 
 if t.TYPE_CHECKING:
@@ -1110,12 +1115,14 @@ class GaiaEvents(AsyncEventHandler):
             "turn_actuator", data=data, namespace="gaia", to=engine_sid,  # ty: ignore[invalid-argument-type]  # TypedDict vs dict
             ttl=30)
 
+    @deprecated("Use the 'turn_actuator' event instead")
     async def turn_light(
             self,
             sid: UUID,  # noqa
             data: gv.TurnActuatorPayloadDict,
     ) -> None:
         data["actuator"] = gv.HardwareType.light
+        data["group"] = "light"
         await self._turn_actuator(sid, data)
 
     async def turn_actuator(
