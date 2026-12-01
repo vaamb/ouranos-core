@@ -1001,12 +1001,15 @@ class Hardware(Base, CachedCRUDMixin, InConfigMixin):
     ) -> None:
         if "__type__" in groups_name:
             raise ValueError("__type__ is not a valid group name")
-        for group_name in groups_name:
-            await HardwareGroup.create(
-                session, ecosystem_uid=self.ecosystem_uid, name=group_name,
-                _on_conflict_do="nothing")
         # Link the new groups
         if groups_name:
+            await HardwareGroup.create_multiple(
+                session,
+                values=[{
+                    "ecosystem_uid": self.ecosystem_uid,
+                    "name": group_name,
+                } for group_name in groups_name],
+                _on_conflict_do="nothing")
             await AssociationHardwareGroup.create_multiple(
                 session,
                 values=[{
@@ -1016,7 +1019,16 @@ class Hardware(Base, CachedCRUDMixin, InConfigMixin):
                 } for group_name in groups_name],
                 _on_conflict_do="nothing",
             )
-
+            # Create the required actuator state if the hardware is an actuator
+            if self.type in gv.HardwareType.actuator:
+                await ActuatorState.create_multiple(
+                    session,
+                    values=[{
+                        "ecosystem_uid": self.ecosystem_uid,
+                        "group": group_name,
+                    } for group_name in groups_name],
+                    _on_conflict_do="nothing",
+                )
         # Unlink the groups not linked anymore
         stmt = (
             delete(AssociationHardwareGroup)
@@ -1026,6 +1038,26 @@ class Hardware(Base, CachedCRUDMixin, InConfigMixin):
             )
             # Must be kept separate or it won't compile properly
             .where(AssociationHardwareGroup.group_name.not_in(groups_name))
+        )
+        await session.execute(stmt)
+        # Remove the actuator states no actuator of the ecosystem uses anymore.
+        #  Groups are shared between hardware, so look at all the ecosystem's
+        #  actuators, not only at the groups this hardware left
+        still_used = (
+            select(AssociationHardwareGroup.group_name)
+            .join(Hardware, Hardware.uid == AssociationHardwareGroup.hardware_uid)
+            .where(AssociationHardwareGroup.ecosystem_uid == self.ecosystem_uid)
+            .where(Hardware.in_config == True)
+            .where(
+                (Hardware.type.in_(list(gv.HardwareType.actuator)))
+                | (Hardware.type == gv.HardwareType.actuator)
+            )
+        )
+        stmt = (
+            delete(ActuatorState)
+            .where(ActuatorState.ecosystem_uid == self.ecosystem_uid)
+            # Must be kept separate or it won't compile properly
+            .where(ActuatorState.group.not_in(still_used))
         )
         await session.execute(stmt)
 
