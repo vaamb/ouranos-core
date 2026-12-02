@@ -927,6 +927,13 @@ class AssociationHardwarePlant(Base, UpsertCRUDMixin):
     plant_uid: Mapped[str] = mapped_column(sa.String(length=16), sa.ForeignKey("plants.uid"))
 
 
+# Need to loop through all the members so that composite types are also registered
+_ACTUATOR_TYPES = [
+    hardware_type for hardware_type in gv.HardwareType.__members__.values()
+    if hardware_type in gv.HardwareType.actuator
+]
+
+
 class Hardware(Base, CachedCRUDMixin, InConfigMixin):
     __tablename__ = "hardware"
     _cache = caches.cache_hardware
@@ -1051,10 +1058,7 @@ class Hardware(Base, CachedCRUDMixin, InConfigMixin):
             .join(Hardware, Hardware.uid == AssociationHardwareGroup.hardware_uid)
             .where(AssociationHardwareGroup.ecosystem_uid == self.ecosystem_uid)
             .where(Hardware.in_config == True)
-            .where(
-                (Hardware.type.in_(list(gv.HardwareType.actuator)))
-                | (Hardware.type == gv.HardwareType.actuator)
-            )
+            .where(Hardware.type.in_(_ACTUATOR_TYPES))
         )
         stmt = (
             delete(ActuatorState)

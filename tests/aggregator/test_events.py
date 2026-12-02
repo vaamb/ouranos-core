@@ -574,6 +574,36 @@ class TestInitializationDataExchange(EcosystemAware):
         with pytest.raises(ValidationError):
             await events_handler.on_climate(g_data.engine_sid, [{}])
 
+    async def test_environment_parameter_update_linked_actuators(
+            self,
+            db: AsyncSQLAlchemyWrapper,
+    ):
+        """Test that `EnvironmentParameter.update()` links the actuator groups
+        of the parameter's ecosystem."""
+        climate_config = g_data.climate.copy()
+        lookup_keys = {
+            "ecosystem_uid": g_data.ecosystem_uid,
+            "parameter": climate_config.pop("parameter"),
+        }
+        async with db.scoped_session() as session:
+            await EnvironmentParameter.create(
+                session, values=climate_config, _on_conflict_do="update",
+                **lookup_keys)
+            await EnvironmentParameter.update(
+                session,
+                values={"linked_actuators": {"increase": "heat_mat", "decrease": None}},
+                **lookup_keys,
+            )
+
+        async with db.scoped_session() as session:
+            environment_parameter = await EnvironmentParameter.get(session, **lookup_keys)
+            assert environment_parameter is not None
+            increase = environment_parameter.linked_actuator_group_increase
+            assert increase is not None
+            assert increase.ecosystem_uid == g_data.ecosystem_uid
+            assert increase.name == "heat_mat"
+            assert environment_parameter.linked_actuator_group_decrease is None
+
     async def test_on_weather(
             self,
             mock_dispatcher: MockAsyncDispatcher,
@@ -808,11 +838,13 @@ class TestInitializationDataExchange(EcosystemAware):
         light_1 = actuator("light1Uid0123456", gv.HardwareType.light, ["light", "day"])
         light_2 = actuator("light2Uid0123456", gv.HardwareType.light, ["light"])
         heater = actuator("heaterUid0123456", gv.HardwareType.heater, ["heater"])
+        # A composite actuator type is an actuator too
+        climate = actuator("climateUid012345", gv.HardwareType.climate_actuator, ["climate"])
         sensor = {**g_data.hardware_data, "groups": ["thermometers", "light"]}
         await events_handler.on_hardware(
             g_data.engine_sid,
-            [g_data.wrap_ecosystem_data_payload([light_1, light_2, heater, sensor])])
-        assert await state_groups() == {"light", "day", "heater"}
+            [g_data.wrap_ecosystem_data_payload([light_1, light_2, heater, climate, sensor])])
+        assert await state_groups() == {"light", "day", "heater", "climate"}
 
         # Gaia puts the light in manual mode
         async with db.scoped_session() as session:
@@ -825,8 +857,8 @@ class TestInitializationDataExchange(EcosystemAware):
         sensor = {**sensor, "groups": ["thermometers"]}
         await events_handler.on_hardware(
             g_data.engine_sid,
-            [g_data.wrap_ecosystem_data_payload([light_1, light_2, heater, sensor])])
-        assert await state_groups() == {"light", "lamp", "heater"}
+            [g_data.wrap_ecosystem_data_payload([light_1, light_2, heater, climate, sensor])])
+        assert await state_groups() == {"light", "lamp", "heater", "climate"}
         async with db.scoped_session() as session:
             light_state = await ActuatorState.get(
                 session, ecosystem_uid=g_data.ecosystem_uid, group="light")
