@@ -12,12 +12,12 @@ from tests.utils import MockAsyncDispatcher
 from tests.data.auth import user, operator, admin
 
 
-@pytest.fixture(scope="module")
+@pytest.fixture(scope="package")
 def app(config: ConfigDict):
     return create_app(config)
 
 
-@pytest.fixture(scope="module")
+@pytest.fixture(scope="package")
 def base_client(app: FastAPI):
     return TestClient(app)
 
@@ -52,7 +52,7 @@ def client_admin(client: TestClient):
     return client
 
 
-@pytest.fixture(scope="module")
+@pytest.fixture(scope="package")
 def mock_dispatcher_module():
     mock_dispatcher = MockAsyncDispatcher("application-internal")
     DispatcherFactory._DispatcherFactory__dispatchers["application-internal"] = mock_dispatcher

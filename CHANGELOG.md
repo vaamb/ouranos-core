@@ -18,11 +18,22 @@
 - `Ecosystem.turn_light()`, `GaiaEvents.turn_light()` and the "turn_light" Socket.IO event
   are deprecated in favour of `turn_actuator()` and the "turn_actuator" route (#525)
 - `gaia-validators` bumped to 0.13.1 (#525)
+- Split the "gaia/ecosystem" routes into `ecosystem`, `environment_parameter`,
+  `weather_event` and `actuator` modules, each with its own OpenAPI tag; paths are
+  unchanged (#526)
 
 ### Fixed
 - Every actuator group gets its own state and records. They were keyed by hardware type,
   which Gaia sends as "actuator" for every group, so all the groups of an ecosystem
   overwrote the same state (#525)
+
+### Development
+- Route tests are regular `test_*.py` modules again, sharing package-scoped app and
+  client fixtures, instead of being imported into a single `test_routes.py` module (#526)
+- Split the "ecosystem" route tests into `test_ecosystem`, `test_environment_parameter`,
+  `test_weather_event` and `test_actuator`, mirroring the route modules (#526)
+
+---
 
 ## 0.12.0 — 2026-10-25
 
