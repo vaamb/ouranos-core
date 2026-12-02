@@ -550,7 +550,7 @@ class Ecosystem(Base, CachedCRUDMixin, InConfigMixin):
             "countdown": countdown
         }
         await dispatcher.emit(
-            event="turn_actuator", data=data, namespace="aggregator-internal")
+            event="turn_actuator", data=data, namespace="aggregator-internal")  # ty: ignore[invalid-argument-type]  # TypedDict vs dict
 
     @deprecated("Use `Ecosystem.turn_actuator(group='light')` instead")
     async def turn_light(
@@ -757,7 +757,7 @@ class EnvironmentParameter(Base, UpsertCRUDMixin):
         linked_actuators: gv.ActuatorCoupleDict | None = values.pop("linked_actuators", None)
         if linked_actuators is not None:
             values = await cls._link_actuator_group(
-                session, lookup_keys["ecosystem_uid"], linked_actuators, values)
+                session, lookup_keys["ecosystem_uid"], linked_actuators, values)  # ty: ignore[invalid-argument-type]
         await super().create(
             session, values=values, _on_conflict_do=_on_conflict_do, **lookup_keys)
 
@@ -779,7 +779,7 @@ class EnvironmentParameter(Base, UpsertCRUDMixin):
         linked_actuators: gv.ActuatorCoupleDict | None = values.pop("linked_actuators", None)
         if linked_actuators is not None:
             values = await cls._link_actuator_group(
-                session, lookup_keys["ecosystem_uid"], linked_actuators, values)
+                session, ecosystem_uid, linked_actuators, values)  # ty: ignore[invalid-argument-type]
         await super().update(
             session, ecosystem_uid=ecosystem_uid, parameter=parameter, values=values)
 
@@ -850,7 +850,7 @@ class WeatherEvent(Base, UpsertCRUDMixin):
         # Rename `linked_actuator`
         actuator_group_name = values.pop("linked_actuator")
         values = await cls._link_actuator_group(
-            session, ecosystem_uid=lookup_keys["ecosystem_uid"],
+            session, ecosystem_uid=lookup_keys["ecosystem_uid"],  # ty: ignore[invalid-argument-type]
             actuator_group_name=actuator_group_name, values=values)
         await super().create(
             session, values=values, _on_conflict_do=_on_conflict_do, **lookup_keys)
@@ -870,7 +870,7 @@ class WeatherEvent(Base, UpsertCRUDMixin):
         if "linked_actuator" in values:
             actuator_group_name = values.pop("linked_actuator")
             values = await cls._link_actuator_group(
-                session, ecosystem_uid=ecosystem_uid,
+                session, ecosystem_uid=ecosystem_uid,  # ty: ignore[invalid-argument-type]
                 actuator_group_name=actuator_group_name, values=values)
         await super().update(
             session, ecosystem_uid=ecosystem_uid, parameter=parameter, values=values)
