@@ -14,7 +14,7 @@ import gaia_validators as gv
 from gaia_validators import safe_enum_from_name
 
 from ouranos.core.database.models.gaia import (
-    Ecosystem, EnvironmentParameter, NycthemeralCycle, WeatherEvent)
+    ActuatorState, Ecosystem, EnvironmentParameter, NycthemeralCycle, WeatherEvent)
 from ouranos.core.database.models.utils import TimeWindow
 from ouranos.core.dispatchers import DispatcherFactory
 from ouranos.web_server.auth import is_operator
@@ -774,6 +774,14 @@ async def turn_actuator(
         session: Annotated[AsyncSession, Depends(get_session)],
 ):
     ecosystem = await ecosystem_or_abort(session, ecosystem_uid)
+    # Every actuator group of the ecosystem has a state
+    actuator_state = await ActuatorState.get(
+        session, ecosystem_uid=ecosystem_uid, group=actuator_group)
+    if actuator_state is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail=f"No actuator group '{actuator_group}' found in ecosystem '{ecosystem_uid}'",
+        )
     instruction_dict = payload.model_dump()
     mode: gv.ActuatorModePayload = instruction_dict["mode"]
     countdown = instruction_dict["countdown"]

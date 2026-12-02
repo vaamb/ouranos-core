@@ -725,7 +725,7 @@ class TestEcosystemActuator(ActuatorsAware, UsersAware):
             client_operator: TestClient,
             mock_dispatcher: MockAsyncDispatcher,
     ):
-        actuator = "heater"
+        actuator = g_data.actuator_record.group
         payload = {
             "mode": "automatic",
             "countdown": 0.0,
@@ -743,3 +743,23 @@ class TestEcosystemActuator(ActuatorsAware, UsersAware):
         assert dispatched["data"]["group"] == actuator
         assert dispatched["data"]["mode"] == payload["mode"]
         assert dispatched["data"]["countdown"] == payload["countdown"]
+
+    def test_turn_actuator_failure_wrong_ecosystem(self, client_operator: TestClient):
+        response = client_operator.put(
+            f"/api/gaia/ecosystem/u/wrong_uid/turn_actuator/u/{g_data.actuator_record.group}",
+            json={"mode": "automatic", "countdown": 0.0},
+        )
+        assert response.status_code == 404
+
+    def test_turn_actuator_failure_not_found(
+            self,
+            client_operator: TestClient,
+            mock_dispatcher: MockAsyncDispatcher,
+    ):
+        response = client_operator.put(
+            f"/api/gaia/ecosystem/u/{g_data.ecosystem_uid}/turn_actuator/u/not_a_group",
+            json={"mode": "automatic", "countdown": 0.0},
+        )
+        assert response.status_code == 404
+        # Nothing reached Gaia
+        assert not mock_dispatcher.emit_store
