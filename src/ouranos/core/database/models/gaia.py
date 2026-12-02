@@ -696,9 +696,11 @@ class EnvironmentParameter(Base, UpsertCRUDMixin):
     ecosystem: Mapped[Ecosystem] = relationship(
         back_populates="environment_parameters", lazy="selectin")
     linked_actuator_group_increase: Mapped[Optional[HardwareGroup]] = relationship(
-        lazy="selectin", foreign_keys=[ecosystem_uid, linked_actuator_group_increase_name])
+        lazy="selectin", viewonly=True, back_populates="environment_parameter_increase",
+        foreign_keys=[ecosystem_uid, linked_actuator_group_increase_name])
     linked_actuator_group_decrease: Mapped[Optional[HardwareGroup]] = relationship(
-        lazy="selectin", foreign_keys=[ecosystem_uid, linked_actuator_group_decrease_name])
+        lazy="selectin", viewonly=True, back_populates="environment_parameter_decrease",
+        foreign_keys=[ecosystem_uid, linked_actuator_group_decrease_name])
     linked_measure: Mapped[Optional[Measure]] = relationship(
         back_populates="environment_parameters", lazy="selectin")
 
@@ -810,7 +812,8 @@ class WeatherEvent(Base, UpsertCRUDMixin):
     # relationships
     ecosystem: Mapped[Ecosystem] = relationship(back_populates="weathers", lazy="selectin")
     linked_actuator_group: Mapped[Optional[HardwareGroup]] = relationship(
-        lazy="selectin", foreign_keys=[ecosystem_uid, linked_actuator_group_name])
+        lazy="selectin", viewonly=True, back_populates="weather_parameter",
+        foreign_keys=[ecosystem_uid, linked_actuator_group_name])
 
     def __repr__(self) -> str:
         return (
@@ -1297,18 +1300,25 @@ class HardwareGroup(Base, CachedCRUDMixin):
     # relationships
     hardware: Mapped[list[Hardware]] = relationship(
         "Hardware", back_populates="groups", secondary=AssociationHardwareGroup.__table__)
-    environment_parameters_increase: Mapped[list[EnvironmentParameter]] = relationship(
-        back_populates="linked_actuator_group_increase",
+    environment_parameter_increase: Mapped[Optional[EnvironmentParameter]] = relationship(
+        viewonly=True, back_populates="linked_actuator_group_increase",
         foreign_keys=[
             EnvironmentParameter.ecosystem_uid,
             EnvironmentParameter.linked_actuator_group_increase_name
         ],
     )
-    environment_parameters_decrease: Mapped[list[EnvironmentParameter]] = relationship(
-        back_populates="linked_actuator_group_decrease",
+    environment_parameter_decrease: Mapped[Optional[EnvironmentParameter]] = relationship(
+        viewonly=True, back_populates="linked_actuator_group_decrease",
         foreign_keys=[
             EnvironmentParameter.ecosystem_uid,
             EnvironmentParameter.linked_actuator_group_decrease_name
+        ],
+    )
+    weather_parameter: Mapped[Optional[WeatherEvent]] = relationship(
+        viewonly=True, back_populates="linked_actuator_group",
+        foreign_keys=[
+            WeatherEvent.ecosystem_uid,
+            WeatherEvent.linked_actuator_group_name
         ],
     )
 
