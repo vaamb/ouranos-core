@@ -590,6 +590,30 @@ class ActuatorState(Base, UpsertCRUDMixin):
             f"<ActuatorState({self.ecosystem_uid}, group={self.group}, active={self.active})>"
         )
 
+    @classmethod
+    async def delete_unused(cls, session: AsyncSession, /, ecosystem_uid: str) -> None:
+        """Delete the states of the groups no in-config actuator of the
+        ecosystem belongs to anymore.
+
+        Groups are shared between hardware, so look at all the ecosystem's
+        actuators. Call it once the ecosystem's hardware and their `in_config`
+        flags are up to date.
+        """
+        still_used = (
+            select(AssociationHardwareGroup.group_name)
+            .join(Hardware, Hardware.uid == AssociationHardwareGroup.hardware_uid)
+            .where(AssociationHardwareGroup.ecosystem_uid == ecosystem_uid)
+            .where(Hardware.in_config == True)
+            .where(Hardware.type.in_(_ACTUATOR_TYPES))
+        )
+        stmt = (
+            delete(cls)
+            .where(cls.ecosystem_uid == ecosystem_uid)
+            # Must be kept separate or it won't compile properly
+            .where(cls.group.not_in(still_used))
+        )
+        await session.execute(stmt)
+
 
 class Place(Base, UpsertCRUDMixin):
     _lookup_keys = ["engine_uid", "name"]
@@ -1048,23 +1072,6 @@ class Hardware(Base, CachedCRUDMixin, InConfigMixin):
             )
             # Must be kept separate or it won't compile properly
             .where(AssociationHardwareGroup.group_name.not_in(groups_name))
-        )
-        await session.execute(stmt)
-        # Remove the actuator states no actuator of the ecosystem uses anymore.
-        #  Groups are shared between hardware, so look at all the ecosystem's
-        #  actuators, not only at the groups this hardware left
-        still_used = (
-            select(AssociationHardwareGroup.group_name)
-            .join(Hardware, Hardware.uid == AssociationHardwareGroup.hardware_uid)
-            .where(AssociationHardwareGroup.ecosystem_uid == self.ecosystem_uid)
-            .where(Hardware.in_config == True)
-            .where(Hardware.type.in_(_ACTUATOR_TYPES))
-        )
-        stmt = (
-            delete(ActuatorState)
-            .where(ActuatorState.ecosystem_uid == self.ecosystem_uid)
-            # Must be kept separate or it won't compile properly
-            .where(ActuatorState.group.not_in(still_used))
         )
         await session.execute(stmt)
 

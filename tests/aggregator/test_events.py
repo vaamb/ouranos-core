@@ -817,6 +817,7 @@ class TestInitializationDataExchange(EcosystemAware):
         - A group still used by another actuator keeps its state untouched
         - A sensor leaving a group doesn't remove the group's state
         - A group no actuator uses anymore loses its state
+        - An actuator removed from the config takes its groups' states with it
         """
         def actuator(uid: str, type_: gv.HardwareType, groups: list[str]) -> dict:
             return {
@@ -863,6 +864,12 @@ class TestInitializationDataExchange(EcosystemAware):
             light_state = await ActuatorState.get(
                 session, ecosystem_uid=g_data.ecosystem_uid, group="light")
             assert light_state.mode == gv.ActuatorMode.manual
+
+        # The heater is removed from the config
+        await events_handler.on_hardware(
+            g_data.engine_sid,
+            [g_data.wrap_ecosystem_data_payload([light_1, light_2, climate, sensor])])
+        assert await state_groups() == {"light", "lamp", "climate"}
 
     async def test_on_plants_detach(
             self,

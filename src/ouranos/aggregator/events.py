@@ -600,6 +600,10 @@ class GaiaEvents(AsyncEventHandler):
                 not_used = result.all()
                 for hardware_row in not_used:
                     await Hardware.update(session, uid=hardware_row[0], values={"in_config": False})
+
+                # Once every hardware is up to date, remove the states of the
+                #  groups no actuator uses anymore
+                await ActuatorState.delete_unused(session, ecosystem_uid=uid)
         self.logger.debug(
             f"Logged hardware info from ecosystem(s): {humanize_list(ecosystems_to_log)}"
         )
