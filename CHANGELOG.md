@@ -2,6 +2,28 @@
 
 ---
 
+## Unreleased
+
+### Changed
+- **Breaking**: actuators are addressed by actuator group instead of hardware type. The
+  "actuator_records" and "turn_actuator" routes take an `{actuator_group}` instead of an
+  `{actuator_type}`, and the actuator states and records they return carry "group" instead
+  of "type" / "actuator_type" (`REST_CONTRACT` bumped 3); so do the items of the
+  "actuators_data" Socket.IO event (`SOCKETIO_CONTRACT` bumped 2); the "turn_actuator"
+  payload sent to Gaia targets a group (`GAIA_CONTRACT` bumped 2) (#525)
+- Hardware groups are scoped to their ecosystem, keyed on (ecosystem uid, name), and so are
+  the actuator groups linked to the climate parameters and the weather events. Actuator
+  states follow the groups of the ecosystem's actuators, instead of one per actuator type
+  created on connection (#525)
+- `Ecosystem.turn_light()`, `GaiaEvents.turn_light()` and the "turn_light" Socket.IO event
+  are deprecated in favour of `turn_actuator()` and the "turn_actuator" route (#525)
+- `gaia-validators` bumped to 0.13.1 (#525)
+
+### Fixed
+- Every actuator group gets its own state and records. They were keyed by hardware type,
+  which Gaia sends as "actuator" for every group, so all the groups of an ecosystem
+  overwrote the same state (#525)
+
 ## 0.12.0 — 2026-10-25
 
 ### Added
