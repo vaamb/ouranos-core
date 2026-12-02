@@ -21,7 +21,6 @@ class ActuatorRecordArchive(BaseActuatorRecord):
     __table_args__ = ()
 
     ecosystem_uid: Mapped[str] = mapped_column(sa.String(length=8), index=True)
-    group: Mapped[str] = mapped_column(sa.String(length=32), index=True)
 
 
 class SensorDataRecordArchive(BaseSensorDataRecord):
