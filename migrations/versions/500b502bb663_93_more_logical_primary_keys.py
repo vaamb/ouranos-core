@@ -59,12 +59,21 @@ def downgrade_ecosystems() -> None:
             batch_op.drop_constraint(pk_name, type_="primary")
         batch_op.add_column(sa.Column("id", sa.INTEGER(), nullable=False, primary_key=True))
 
+    # First revision of 0.8.0: drop the tables `fill-db` created for it
+    op.drop_table("camera_pictures_info", if_exists=True)
+
 
 def upgrade_app() -> None:
     pass
 
 def downgrade_app() -> None:
-    pass
+    # First revision of 0.8.0: drop the tables `fill-db` created for it,
+    #  children first
+    for table_name in (
+            "wiki_articles_modifications", "wiki_articles_pictures",
+            "wiki_articles", "wiki_topics",
+    ):
+        op.drop_table(table_name, if_exists=True)
 
 
 def upgrade_system() -> None:

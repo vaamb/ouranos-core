@@ -40,6 +40,11 @@ def downgrade_ecosystems() -> None:
     with op.batch_alter_table("association_hardware_plants") as batch_op:
         batch_op.drop_constraint("uq_hardware_uid_plant_uid", type_="unique")
 
+    # First revision of 0.11.0: drop the tables `fill-db` created for it,
+    #  children first
+    for table_name in ("association_hardware_groups", "weather_events", "hardware_groups"):
+        op.drop_table(table_name, if_exists=True)
+
 
 def upgrade_app() -> None:
     with op.batch_alter_table("association_user_recap") as batch_op:

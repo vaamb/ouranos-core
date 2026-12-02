@@ -29,7 +29,11 @@ def upgrade_ecosystems() -> None:
     pass
 
 def downgrade_ecosystems() -> None:
-    pass
+    # First revision of 0.12.0: drop the index its models added to `warnings`
+    #  (#483), created by `create_all()` or by the 57224d5af0c4 catch-up revision
+    inspector = sa.inspect(op.get_bind())
+    if "ix_warnings_created_by" in {index["name"] for index in inspector.get_indexes("warnings")}:
+        op.drop_index("ix_warnings_created_by", table_name="warnings")
 
 
 def upgrade_app() -> None:
@@ -48,11 +52,15 @@ def upgrade_system() -> None:
     pass
 
 def downgrade_system() -> None:
-    pass
+    # First revision of 0.12.0: drop the tables `fill-db` created for it
+    for table_name in ("access_logs", "base_logs"):
+        op.drop_table(table_name, if_exists=True)
 
 
 def upgrade_archive() -> None:
     pass
 
 def downgrade_archive() -> None:
-    pass
+    # First revision of 0.12.0: drop the tables `fill-db` created for it
+    for table_name in ("flash_message_archive", "warnings_archive"):
+        op.drop_table(table_name, if_exists=True)

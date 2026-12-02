@@ -185,12 +185,21 @@ def downgrade_ecosystems() -> None:
         batch_op.drop_column("night")
     _drop_enum_types("lightingmethod_latter", "nycthemeralspanmethod")
 
+    # First revision of 0.9.0: drop the tables `fill-db` created for it
+    op.drop_table("chaos", if_exists=True)
+
 
 def upgrade_app() -> None:
     pass
 
 def downgrade_app() -> None:
-    pass
+    # First revision of 0.9.0: drop the tables `fill-db` created for it,
+    #  children first
+    for table_name in (
+            "association_wiki_tag_article", "association_wiki_tag_picture",
+            "association_wiki_tag_topic", "wiki_pictures", "wiki_tags",
+    ):
+        op.drop_table(table_name, if_exists=True)
 
 
 def upgrade_system() -> None:
