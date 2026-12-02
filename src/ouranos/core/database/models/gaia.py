@@ -1311,21 +1311,21 @@ class HardwareGroup(Base, CachedCRUDMixin):
     # relationships
     hardware: Mapped[list[Hardware]] = relationship(
         "Hardware", back_populates="groups", secondary=AssociationHardwareGroup.__table__)
-    environment_parameter_increase: Mapped[Optional[EnvironmentParameter]] = relationship(
+    environment_parameter_increase: Mapped[list[EnvironmentParameter]] = relationship(
         viewonly=True, back_populates="linked_actuator_group_increase",
         foreign_keys=[
             EnvironmentParameter.ecosystem_uid,
             EnvironmentParameter.linked_actuator_group_increase_name
         ],
     )
-    environment_parameter_decrease: Mapped[Optional[EnvironmentParameter]] = relationship(
+    environment_parameter_decrease: Mapped[list[EnvironmentParameter]] = relationship(
         viewonly=True, back_populates="linked_actuator_group_decrease",
         foreign_keys=[
             EnvironmentParameter.ecosystem_uid,
             EnvironmentParameter.linked_actuator_group_decrease_name
         ],
     )
-    weather_parameter: Mapped[Optional[WeatherEvent]] = relationship(
+    weather_parameter: Mapped[list[WeatherEvent]] = relationship(
         viewonly=True, back_populates="linked_actuator_group",
         foreign_keys=[
             WeatherEvent.ecosystem_uid,
