@@ -26,6 +26,17 @@
 - Every actuator group gets its own state and records. They were keyed by hardware type,
   which Gaia sends as "actuator" for every group, so all the groups of an ecosystem
   overwrote the same state (#525)
+- Migration scripts failed when upgrading from the previous release: primary keys and
+  an index dropped by a name they don't have, foreign keys to tables `fill-db` only creates
+  after the migrations, and NOT NULL columns added without a default to tables with rows.
+  The "lightings" to "nycthemeral_cycles" revision also reset the lighting method and the
+  ecosystems' day and night times instead of carrying them over (#527)
+- A new revision catches up with model changes that shipped without one: double precision
+  coordinates and alarm deltas, the sensor records unique constraint still including
+  "value" (which broke their upsert), the wiki tables of before the 0.9.0 rewrite, the
+  index on the warnings' "created_by" and the non-nullable association columns (#527)
+- Downgrading below a release drops the tables `fill-db` created for it, and restores the
+  former columns and their data (#527)
 
 ### Development
 - Route tests are regular `test_*.py` modules again, sharing package-scoped app and

@@ -164,8 +164,19 @@ Shared data types come from the companion package **`gaia_validators`**
 
 ## Critical Notes
 
-- **Do NOT** edit existing revisions in `migrations/versions/`. A schema change
-  needs a new one, named `<rev>_<PR>_<slug>.py`, and human review.
+- A schema change needs a new revision in `migrations/versions/`, named
+  `<rev>_<PR>_<slug>.py`, and human review. Edit an existing revision only to
+  fix it.
+- Upgrades go one release at a time: `alembic upgrade head`, then `fill-db`.
+  Every revision must run on the previous release's schema, where that
+  release's new tables don't exist yet (check with `inspector.has_table()`).
+- On downgrade, the first revision of a release drops the tables `fill-db`
+  created for it (`if_exists=True`, children first).
+- Reflect constraint names with the inspector before dropping them: they depend
+  on the backend and on how the table was created.
+- Freeze the column types in a revision (e.g. `sa.Enum("a", "b", name=...)`),
+  never import `gv` or the models, and convert the data when a column's
+  meaning changes instead of resetting it to a default.
 - Migrations only alter existing tables: never create a table in one,
   `create_db_tables()` creates new tables at startup.
 - **Do NOT** modify `.github/workflows/`.

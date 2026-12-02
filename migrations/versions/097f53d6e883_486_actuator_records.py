@@ -49,6 +49,7 @@ def downgrade_system() -> None:
 
 def upgrade_archive() -> None:
     with op.batch_alter_table("actuator_records_archive") as batch_op:
+        batch_op.drop_index("ix_actuator_records_archive_actuator_uid")
         batch_op.drop_column("actuator_uid")
 
 def downgrade_archive() -> None:

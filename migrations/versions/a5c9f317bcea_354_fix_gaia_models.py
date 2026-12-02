@@ -26,13 +26,30 @@ def downgrade(engine_name: str) -> None:
     globals()["downgrade_%s" % engine_name]()
 
 
-def upgrade_ecosystems() -> None:
+def _replace_weather_events_pk(columns: list[str]) -> None:
+    inspector = sa.inspect(op.get_bind())
+    # The table was added and fixed in the same release cycle: databases
+    #  upgraded from an older release don't have it yet, `fill-db` will create
+    #  it with the right primary key
+    if not inspector.has_table("weather_events"):
+        return
+    pk = inspector.get_pk_constraint("weather_events")
+    if pk["constrained_columns"] == columns:
+        return
     with op.batch_alter_table("weather_events") as batch_op:
-        batch_op.drop_constraint("pk_pattern", type_="primary")
+        # The name depends on how the primary key was created ("pk_weather_events"
+        #  by `create_all()`, "PRIMARY" on MySQL/MariaDB), look it up. An unnamed
+        #  one is only possible on SQLite, where batch mode replaces it anyway
+        if pk["name"]:
+            batch_op.drop_constraint(pk["name"], type_="primary")
+        batch_op.create_primary_key("pk_weather_events", columns)
+
+
+def upgrade_ecosystems() -> None:
+    _replace_weather_events_pk(["ecosystem_uid", "parameter"])
 
 def downgrade_ecosystems() -> None:
-    with op.batch_alter_table("weather_events") as batch_op:
-        batch_op.create_primary_key("pk_pattern", ["pattern"])
+    _replace_weather_events_pk(["ecosystem_uid", "parameter", "pattern"])
 
 
 def upgrade_app() -> None:
