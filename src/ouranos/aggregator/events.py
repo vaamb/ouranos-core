@@ -3,6 +3,7 @@ from __future__ import annotations
 from datetime import datetime, timezone
 from functools import wraps
 import logging
+import sys
 from types import FunctionType
 import typing as t
 from typing import (
@@ -27,9 +28,13 @@ from ouranos.core.database.models.gaia import (
     ActuatorRecord, ActuatorState, CameraPicture, Chaos, CrudRequest, Ecosystem,
     Engine, EnvironmentParameter, Hardware, NycthemeralCycle,
     Place, Plant, SensorAlarm, SensorDataRecord, SensorDataCache, WeatherEvent)
-from ouranos.core.database.models.utils import Within
 from ouranos.core.exceptions import NotRegisteredError
 from ouranos.core.utils import format_error, humanize_list, Tokenizer, validate_uid
+
+if sys.version_info < (3, 13):
+    from typing_extensions import deprecated
+else:
+    from warnings import deprecated
 
 
 if t.TYPE_CHECKING:
@@ -189,7 +194,7 @@ class GaiaEvents(AsyncEventHandler):
             dispatcher: AsyncDispatcher
     ) -> None:
         self._internal_dispatcher = dispatcher
-        self._internal_dispatcher.on("turn_light", self.turn_light)
+        self._internal_dispatcher.on("turn_light", self.turn_light)  # ty: ignore[deprecated]
         self._internal_dispatcher.on("turn_actuator", self.turn_actuator)
         self._internal_dispatcher.on("crud", self.crud)
         self._internal_dispatcher.on("update_service", self.update_service)
@@ -409,24 +414,6 @@ class GaiaEvents(AsyncEventHandler):
                     }
                 )
 
-                # Add the possible actuator types if missing
-                actuator_types = {i for i in gv.HardwareType.actuator}
-                actuator_states = await ActuatorState.get_multiple(
-                    session, ecosystem_uid=ecosystem_uid, type=Within(list(actuator_types)))
-                actuator_types_present = {actuator_state.type for actuator_state in actuator_states}
-                actuator_types_missing = actuator_types - actuator_types_present
-                if actuator_types_missing:
-                    await ActuatorState.create_multiple(
-                        session,
-                        values=[
-                            {
-                                "ecosystem_uid": ecosystem_uid,
-                                "type": actuator_type,
-                            } for actuator_type in actuator_types_missing
-                        ],
-                        _on_conflict_do="update",
-                    )
-
             # Remove ecosystems not in `ecosystems.cfg` anymore
             stmt = (
                 update(Ecosystem)
@@ -613,6 +600,10 @@ class GaiaEvents(AsyncEventHandler):
                 not_used = result.all()
                 for hardware_row in not_used:
                     await Hardware.update(session, uid=hardware_row[0], values={"in_config": False})
+
+                # Once every hardware is up to date, remove the states of the
+                #  groups no actuator uses anymore
+                await ActuatorState.delete_unused(session, ecosystem_uid=uid)
         self.logger.debug(
             f"Logged hardware info from ecosystem(s): {humanize_list(ecosystems_to_log)}"
         )
@@ -931,8 +922,7 @@ class GaiaEvents(AsyncEventHandler):
                     await self.get_ecosystem_name(session, uid=ecosystem_uid) or ecosystem_uid)
                 for record in records:
                     record: gv.ActuatorStateRecord
-                    type_ = record[0].name
-                    #group = record[1]
+                    group = record[1]
                     common_data: gv.ActuatorStateDict = {
                         "active": record[2],
                         "mode": record[3],
@@ -942,19 +932,19 @@ class GaiaEvents(AsyncEventHandler):
                     await ActuatorState.update_or_create(
                         session,
                         ecosystem_uid=ecosystem_uid,
-                        type=type_,
+                        group=group,
                         values=common_data
                     )
                     data_to_dispatch.append(cast(AwareActuatorStateDict, {
                         "ecosystem_uid": ecosystem_uid,
-                        "type": type_,
+                        "group": group,
                         **common_data
                     }))
                     timestamp = record[6]
                     if timestamp is not None:
                         records_to_log.append(cast(AwareActuatorStateRecordDict, {
                             "ecosystem_uid": ecosystem_uid,
-                            "type": type_,
+                            "group": group,
                             "timestamp": timestamp,
                             **common_data,
                         }))
@@ -986,8 +976,8 @@ class GaiaEvents(AsyncEventHandler):
         records = [
             {
                 "ecosystem_uid": record[0],
-                "type": record[1],
-                #"group": record[2],
+                #"type": record[1],
+                "group": record[2],
                 "active": record[3],
                 "mode": record[4],
                 "status": record[5],
@@ -1129,12 +1119,14 @@ class GaiaEvents(AsyncEventHandler):
             "turn_actuator", data=data, namespace="gaia", to=engine_sid,  # ty: ignore[invalid-argument-type]  # TypedDict vs dict
             ttl=30)
 
+    @deprecated("Use the 'turn_actuator' event instead")
     async def turn_light(
             self,
             sid: UUID,  # noqa
             data: gv.TurnActuatorPayloadDict,
     ) -> None:
         data["actuator"] = gv.HardwareType.light
+        data["group"] = "light"
         await self._turn_actuator(sid, data)
 
     async def turn_actuator(

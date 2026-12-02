@@ -3,6 +3,7 @@ from __future__ import annotations
 from datetime import datetime, timezone
 from http.cookies import SimpleCookie
 from logging import getLogger, Logger
+import sys
 
 from dispatcher import AsyncDispatcher, AsyncEventHandler
 import gaia_validators as gv
@@ -16,6 +17,11 @@ from ouranos.core.database.models.gaia import Ecosystem
 from ouranos.core.exceptions import TokenError
 from ouranos.web_server.events.decorators import permission_required
 from ouranos.web_server.user_session import get_user_from_session_info, SessionInfo
+
+if sys.version_info < (3, 13):
+    from typing_extensions import deprecated
+else:
+    from warnings import deprecated
 
 
 ADMIN_ROOM = "administrator"
@@ -190,6 +196,7 @@ class ClientEvents(AsyncNamespace):
     # ---------------------------------------------------------------------------
     #   Events Web clients ->  Web server -> Aggregator
     # ---------------------------------------------------------------------------
+    @deprecated("Use the '/u/{ecosystem_uid}/turn_actuator/u/{actuator_group}' REST end point")
     @permission_required(Permission.OPERATE)
     async def on_turn_light(self, sid, data):
         self.logger.debug(f'sid: {sid} - "SocketIO turn_light"')

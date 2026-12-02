@@ -6,9 +6,9 @@ START_TIME = datetime.now(timezone.utc).replace(microsecond=0)
 
 
 # Contracts
-GAIA_CONTRACT = 1
-REST_CONTRACT = 2
-SOCKETIO_CONTRACT = 1
+GAIA_CONTRACT = 2
+REST_CONTRACT = 3
+SOCKETIO_CONTRACT = 2
 
 # Timeout
 ECOSYSTEM_TIMEOUT = 60

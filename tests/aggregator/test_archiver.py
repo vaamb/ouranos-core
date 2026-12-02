@@ -178,7 +178,7 @@ class TestArchive(SensorsAware):
         def record(timestamp, level: float) -> dict:
             return {
                 "ecosystem_uid": g_data.ecosystem_uid,
-                "type": gv.HardwareType.light,
+                "group": "light",
                 "timestamp": timestamp,
                 "active": True,
                 "mode": gv.ActuatorMode.manual,

@@ -663,7 +663,7 @@ class TestEcosystemActuator(ActuatorsAware, UsersAware):
     def _assert_actuator_state(self, actuators_state: list[dict]):
         assert len(actuators_state) == 1
         state = actuators_state[0]
-        assert state["type"] == g_data.actuator_record.type.name
+        assert state["group"] == g_data.actuator_record.group
         assert state["active"] == g_data.actuator_record.active
         assert state["mode"] == g_data.actuator_record.mode.name
         assert state["status"] == g_data.actuator_record.status
@@ -693,14 +693,14 @@ class TestEcosystemActuator(ActuatorsAware, UsersAware):
         assert response.status_code == 404
 
     def test_get_records(self, client: TestClient):
-        actuator = g_data.actuator_record.type.name
+        actuator = g_data.actuator_record.group
         response = client.get(
             f"/api/gaia/ecosystem/u/{g_data.ecosystem_uid}/actuator_records/u/{actuator}")
         assert response.status_code == 200
 
         data = json.loads(response.text)
         assert data["uid"] == g_data.ecosystem_uid
-        assert data["actuator_type"] == actuator
+        assert data["group"] == actuator
         inner_data = data["values"][0]
         assert datetime.fromisoformat(inner_data[0]) == g_data.actuator_record.timestamp
         assert inner_data[1] == g_data.actuator_record.active
@@ -725,7 +725,7 @@ class TestEcosystemActuator(ActuatorsAware, UsersAware):
             client_operator: TestClient,
             mock_dispatcher: MockAsyncDispatcher,
     ):
-        actuator = "heater"
+        actuator = g_data.actuator_record.group
         payload = {
             "mode": "automatic",
             "countdown": 0.0,
@@ -739,6 +739,27 @@ class TestEcosystemActuator(ActuatorsAware, UsersAware):
         dispatched = mock_dispatcher.emit_store[0]
         assert dispatched["event"] == "turn_actuator"
         assert dispatched["data"]["ecosystem_uid"] == g_data.ecosystem_uid
-        assert dispatched["data"]["actuator"] == actuator
+        assert dispatched["data"]["actuator"] == gv.HardwareType.actuator
+        assert dispatched["data"]["group"] == actuator
         assert dispatched["data"]["mode"] == payload["mode"]
         assert dispatched["data"]["countdown"] == payload["countdown"]
+
+    def test_turn_actuator_failure_wrong_ecosystem(self, client_operator: TestClient):
+        response = client_operator.put(
+            f"/api/gaia/ecosystem/u/wrong_uid/turn_actuator/u/{g_data.actuator_record.group}",
+            json={"mode": "automatic", "countdown": 0.0},
+        )
+        assert response.status_code == 404
+
+    def test_turn_actuator_failure_not_found(
+            self,
+            client_operator: TestClient,
+            mock_dispatcher: MockAsyncDispatcher,
+    ):
+        response = client_operator.put(
+            f"/api/gaia/ecosystem/u/{g_data.ecosystem_uid}/turn_actuator/u/not_a_group",
+            json={"mode": "automatic", "countdown": 0.0},
+        )
+        assert response.status_code == 404
+        # Nothing reached Gaia
+        assert not mock_dispatcher.emit_store
