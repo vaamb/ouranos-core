@@ -109,6 +109,15 @@ def actuators_group_to_type(batch_op: BatchOperations) -> None:
 
 def upgrade_ecosystems() -> None:
     bind = op.get_bind()
+    # Unlink the climate parameters first: their foreign keys to
+    #  `hardware_groups.id` still exist and would block the deletion below
+    environment_parameters = get_table(
+        "environment_parameters",
+        "linked_actuator_group_increase_id", "linked_actuator_group_decrease_id")
+    op.execute(environment_parameters.update().values(
+        linked_actuator_group_increase_id=None,
+        linked_actuator_group_decrease_id=None,
+    ))
     # Groups, their links and the actuator states are computed by Gaia and sent
     #  again on its next connection: drop them instead of converting them
     for table_name in gaia_computed_tables:
