@@ -25,7 +25,7 @@ Run these **in order** after any change, fixing each before the next:
 uv run ruff check .                                                     # 1. lint
 uv run ty check src/ouranos                                             # 2. type check
 uv run pytest tests/ -v                                                 # 3. tests
-uv run pytest tests/web_server/test_routes.py -k TestHardware -v        # (scoped test if needed)
+uv run pytest tests/web_server/routes/test_hardware.py -v               # (scoped test if needed)
 uv run coverage run -m pytest && uv run coverage report --show-missing  # 4. coverage
 ```
 
@@ -132,12 +132,13 @@ Shared data types come from the companion package **`gaia_validators`**
 - Mark async test classes with `@pytest.mark.asyncio`.
 - Seed data by inheriting the `*Aware` mixins from `tests/class_fixtures.py`
   (e.g. admin routes need `UsersAware`), not by inserting rows by hand.
-- Route tests live in `tests/web_server/routes/<resource>.py` and only run
-  once imported into `tests/web_server/test_routes.py`.
+- Route tests live in `tests/web_server/routes/test_<resource>.py`; the app
+  and client fixtures there are package-scoped, so don't mutate the app
+  (e.g. `dependency_overrides`) in a test.
 - Name route tests `Test<Resource><Scope>` / `test_<action>[_<qualifier>][_<outcome>]`,
   with failure suffixes `_failure_anon`, `_failure_not_<role>`,
   `_failure_payload`, `_failure_wrong_<thing>`, `_failure_not_found`
-  (see `routes/hardware.py`).
+  (see `routes/test_hardware.py`).
 - Use the `client` / `client_user` / `client_operator` / `client_admin`
   fixtures for authenticated requests.
 - The config is immutable: patch the helper reading it
