@@ -246,14 +246,27 @@ def downgrade_ecosystems() -> None:
         )
 
     # Share the groups between the ecosystems
+    #  The new `id` needs a default, like the `create_all()` one: SQLite's
+    #  rowid provides it, PostgreSQL and MySQL/MariaDB need it explicitly
+    dialect_name = op.get_bind().dialect.name
+    id_args = (sa.Identity(),) if dialect_name == "postgresql" else ()
     with op.batch_alter_table("hardware_groups") as batch_op:
         batch_op.drop_constraint(
             "fk_hardware_groups_ecosystem_uid_ecosystems", type_="foreignkey")
         batch_op.drop_constraint("pk_hardware_groups", type_="primary")
         batch_op.drop_column("ecosystem_uid")
-        batch_op.add_column(sa.Column("id", sa.Integer(), nullable=False))
+        batch_op.add_column(sa.Column("id", sa.Integer(), *id_args, nullable=False))
         batch_op.create_primary_key("pk_hardware_groups", ["id"])
         batch_op.create_unique_constraint("uq_hardware_groups_name", ["name"])
+    if dialect_name in ("mysql", "mariadb"):
+        # AUTO_INCREMENT requires the column to be a key, so set it once the
+        #  primary key exists
+        op.alter_column(
+            "hardware_groups", "id",
+            existing_type=sa.Integer(),
+            existing_nullable=False,
+            autoincrement=True,
+        )
 
     # Link the weather events to an actuator by name
     with op.batch_alter_table("weather_events") as batch_op:
@@ -280,7 +293,8 @@ def downgrade_ecosystems() -> None:
     with op.batch_alter_table("environment_parameters") as batch_op:
         for direction in ("increase", "decrease"):
             batch_op.create_foreign_key(
-                f"fk_environment_parameters_linked_actuator_group_{direction}_id_hardware_groups",
+                # `op.f()`: too long for PostgreSQL, truncated like `create_all()` does
+                op.f(f"fk_environment_parameters_linked_actuator_group_{direction}_id_hardware_groups"),
                 "hardware_groups", [f"linked_actuator_group_{direction}_id"], ["id"],
             )
 
