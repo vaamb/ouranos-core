@@ -194,7 +194,7 @@ class GaiaEvents(AsyncEventHandler):
             dispatcher: AsyncDispatcher
     ) -> None:
         self._internal_dispatcher = dispatcher
-        self._internal_dispatcher.on("turn_light", self.turn_light)
+        self._internal_dispatcher.on("turn_light", self.turn_light)  # ty: ignore[deprecated]
         self._internal_dispatcher.on("turn_actuator", self.turn_actuator)
         self._internal_dispatcher.on("crud", self.crud)
         self._internal_dispatcher.on("update_service", self.update_service)
