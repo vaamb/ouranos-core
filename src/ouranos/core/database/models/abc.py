@@ -22,6 +22,12 @@ from ouranos.core.database.models.types import UtcDateTime
 from ouranos.core.database.models.utils import StmtModifier
 
 
+if t.TYPE_CHECKING:
+    from sqlalchemy.dialects.mysql import Insert as MySQLInsert
+    from sqlalchemy.dialects.postgresql import Insert as PostgreSQLInsert
+    from sqlalchemy.dialects.sqlite import Insert as SQLiteInsert
+
+
 lookup_keys_type: TypeAlias = str | int | Enum | UUID | bool
 query_keys_type: TypeAlias = lookup_keys_type | StmtModifier | None
 on_conflict_opt: TypeAlias = Literal["update", "nothing"] | None
@@ -499,13 +505,14 @@ class UpsertCRUDMixin(UniqueCRUDMixin):
             dialect = cls._get_dialect()
 
             if dialect in {"mariadb", "mysql"}:
-                if t.TYPE_CHECKING:
-                    from sqlalchemy.dialects.mysql import Insert
-
                 lookup_keys = cls._get_lookup_keys()
                 onupdate_columns = cls._get_onupdate_columns()
 
-                def impl(stmt: Insert, action: str, columns: Collection[str]) -> Insert:
+                def impl(
+                        stmt: MySQLInsert,
+                        action: str,
+                        columns: Collection[str],
+                ) -> MySQLInsert:
                     if action not in ("nothing", "update"):
                         raise ValueError(
                             f"Unknown on conflict action '{action}', should be "
@@ -514,7 +521,7 @@ class UpsertCRUDMixin(UniqueCRUDMixin):
                     to_update: dict[str, Any] = {}
                     if action == "update":
                         to_update = cls._get_on_conflict_update_values(
-                            stmt.inserted, columns, lookup_keys, onupdate_columns)  # ty: ignore[missing-union-attribute]
+                            stmt.inserted, columns, lookup_keys, onupdate_columns)
                     if not to_update:
                         # Either "nothing" was requested, or there is no column
                         # to update (SQLAlchemy refuses an empty update
@@ -525,19 +532,17 @@ class UpsertCRUDMixin(UniqueCRUDMixin):
                         # not the lookup key, `stmt.inserted` would overwrite
                         # the existing row's lookup key with the new value
                         to_update = {lookup_keys[0]: stmt.table.c[lookup_keys[0]]}
-                    return stmt.on_duplicate_key_update(to_update)  # ty: ignore[missing-union-attribute]
+                    return stmt.on_duplicate_key_update(to_update)
 
             elif dialect in {"postgresql", "sqlite"}:
-                if t.TYPE_CHECKING:
-                    if dialect == "postgresql":
-                        from sqlalchemy.dialects.postgresql import Insert
-                    else:
-                        from sqlalchemy.dialects.sqlite import Insert
-
                 lookup_keys = cls._get_lookup_keys()
                 onupdate_columns = cls._get_onupdate_columns()
 
-                def impl(stmt: Insert, action: str, columns: Collection[str]) -> Insert:
+                def impl(
+                        stmt: PostgreSQLInsert | SQLiteInsert,
+                        action: str,
+                        columns: Collection[str],
+                ) -> PostgreSQLInsert | SQLiteInsert:
                     if action not in ("nothing", "update"):
                         raise ValueError(
                             f"Unknown on conflict action '{action}', should be "
@@ -546,14 +551,14 @@ class UpsertCRUDMixin(UniqueCRUDMixin):
                     to_update: dict[str, Any] = {}
                     if action == "update":
                         to_update = cls._get_on_conflict_update_values(
-                            stmt.excluded, columns, lookup_keys, onupdate_columns)  # ty: ignore[missing-union-attribute]
+                            stmt.excluded, columns, lookup_keys, onupdate_columns)
                     if not to_update:
                         # Either "nothing" was requested, or there is no column
                         # to update (SQLAlchemy refuses an empty update mapping)
-                        return stmt.on_conflict_do_nothing(  # ty: ignore[missing-union-attribute]
+                        return stmt.on_conflict_do_nothing(
                             index_elements=lookup_keys,
                         )
-                    return stmt.on_conflict_do_update(  # ty: ignore[missing-union-attribute]
+                    return stmt.on_conflict_do_update(
                         index_elements=lookup_keys,
                         set_=to_update,
                     )
