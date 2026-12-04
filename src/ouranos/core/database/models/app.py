@@ -174,7 +174,7 @@ class UserMixin(ToDictMixin):
 
 
 class AnonymousUser(UserMixin):
-    id: None = None
+    id: None = None  # ty: ignore[incompatible-attribute-override]
     username: str | None = None
     role: None = None
     firstname: str | None = None

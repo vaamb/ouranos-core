@@ -115,7 +115,7 @@ class HardwareInfo(gv.AnonymousHardwareConfig, _HardwareInfo):
 
     ecosystem_uid: str
     last_log: datetime | None = None
-    plants: list[PlantSummary]
+    plants: list[PlantSummary]  # ty: ignore[incompatible-attribute-override]
 
     @field_validator("groups", mode="before")
     @classmethod

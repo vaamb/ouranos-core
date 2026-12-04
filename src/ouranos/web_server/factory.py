@@ -22,7 +22,7 @@ from ouranos.web_server.docs import description, tags_metadata
 
 def create_sio_manager(config: ConfigDict | None = None):
     config = config or current_app.config
-    if not config:
+    if not config:  # ty: ignore[redundant-condition]
         raise RuntimeError(
             "Either provide a config dict or set config globally with "
             "g.set_app_config"
