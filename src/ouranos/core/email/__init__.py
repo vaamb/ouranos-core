@@ -80,7 +80,7 @@ class Email:
 
     @classmethod
     @asynccontextmanager
-    async def record_messages(cls) -> AsyncGenerator[list[Self]]:
+    async def record_messages(cls) -> AsyncGenerator[list[Self], None]:
         cls._outbox = []
 
         yield cls._outbox
