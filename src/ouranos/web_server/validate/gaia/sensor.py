@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from datetime import datetime
+from typing import Any
 
 from pydantic import Field
 
@@ -37,7 +38,7 @@ class SensorSkeletonInfo(BaseModel):
 # ---------------------------------------------------------------------------
 #   Current sensor data
 # ---------------------------------------------------------------------------
-SensorRecordModel = sqlalchemy_to_pydantic(
+SensorRecordModel: Any = sqlalchemy_to_pydantic(
     SensorDataRecord,
     base=BaseModel,
     exclude=["id"]

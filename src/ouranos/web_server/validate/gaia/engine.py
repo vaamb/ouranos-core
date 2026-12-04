@@ -1,3 +1,5 @@
+from typing import Any
+
 from pydantic import Field
 
 from ouranos.core.database.models.gaia import CrudRequest, Engine
@@ -10,7 +12,7 @@ class EcosystemSummary(BaseModel):
     name: str
 
 
-EngineInfo = sqlalchemy_to_pydantic(
+EngineInfo: Any = sqlalchemy_to_pydantic(
     Engine,
     base=BaseModel,
     extra_fields={
@@ -20,7 +22,7 @@ EngineInfo = sqlalchemy_to_pydantic(
 )
 
 
-CrudRequestInfo = sqlalchemy_to_pydantic(
+CrudRequestInfo: Any = sqlalchemy_to_pydantic(
     CrudRequest,
     base=BaseModel,
     extra_fields={
