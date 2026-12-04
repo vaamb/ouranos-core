@@ -514,7 +514,7 @@ class UpsertCRUDMixin(UniqueCRUDMixin):
                     to_update: dict[str, Any] = {}
                     if action == "update":
                         to_update = cls._get_on_conflict_update_values(
-                            stmt.inserted, columns, lookup_keys, onupdate_columns)  # ty: ignore[unresolved-attribute]
+                            stmt.inserted, columns, lookup_keys, onupdate_columns)  # ty: ignore[missing-union-attribute]
                     if not to_update:
                         # Either "nothing" was requested, or there is no column
                         # to update (SQLAlchemy refuses an empty update
@@ -525,7 +525,7 @@ class UpsertCRUDMixin(UniqueCRUDMixin):
                         # not the lookup key, `stmt.inserted` would overwrite
                         # the existing row's lookup key with the new value
                         to_update = {lookup_keys[0]: stmt.table.c[lookup_keys[0]]}
-                    return stmt.on_duplicate_key_update(to_update)  # ty: ignore[unresolved-attribute]
+                    return stmt.on_duplicate_key_update(to_update)  # ty: ignore[missing-union-attribute]
 
             elif dialect in {"postgresql", "sqlite"}:
                 if t.TYPE_CHECKING:
@@ -546,14 +546,14 @@ class UpsertCRUDMixin(UniqueCRUDMixin):
                     to_update: dict[str, Any] = {}
                     if action == "update":
                         to_update = cls._get_on_conflict_update_values(
-                            stmt.excluded, columns, lookup_keys, onupdate_columns)  # ty: ignore[unresolved-attribute]
+                            stmt.excluded, columns, lookup_keys, onupdate_columns)  # ty: ignore[missing-union-attribute]
                     if not to_update:
                         # Either "nothing" was requested, or there is no column
                         # to update (SQLAlchemy refuses an empty update mapping)
-                        return stmt.on_conflict_do_nothing(  # ty: ignore[unresolved-attribute]
+                        return stmt.on_conflict_do_nothing(  # ty: ignore[missing-union-attribute]
                             index_elements=lookup_keys,
                         )
-                    return stmt.on_conflict_do_update(  # ty: ignore[unresolved-attribute]
+                    return stmt.on_conflict_do_update(  # ty: ignore[missing-union-attribute]
                         index_elements=lookup_keys,
                         set_=to_update,
                     )
@@ -578,7 +578,7 @@ class UpsertCRUDMixin(UniqueCRUDMixin):
     @classmethod
     # Valid ignore: `UniqueCRUDMixin.create()`'s `**lookup_keys` would also accept
     # an `_on_conflict_do` key, but lookup keys are columns and never private
-    async def create(  # ty: ignore[invalid-method-override]
+    async def create(  # ty: ignore[incompatible-method-override]
             cls,
             session: AsyncSession,
             /,

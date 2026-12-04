@@ -581,8 +581,8 @@ class GaiaEvents(AsyncEventHandler):
                 for hardware in payload["data"]:
                     hardware_uid = hardware.pop("uid")  # ty: ignore[invalid-argument-type]
                     hardware_in_config.append(hardware_uid)
-                    hardware["ecosystem_uid"] = uid  # ty: ignore[invalid-key]
-                    hardware["in_config"] = True  # ty: ignore[invalid-key]
+                    hardware["ecosystem_uid"] = uid  # ty: ignore[invalid-typed-dict-key]
+                    hardware["in_config"] = True  # ty: ignore[invalid-typed-dict-key]
                     # TODO: register multiplexer ?
                     del hardware["multiplexer_model"]  # noqa
                     if hardware["type"] == gv.HardwareType.camera:
@@ -629,8 +629,8 @@ class GaiaEvents(AsyncEventHandler):
                 for plant in payload["data"]:
                     plant_uid = plant.pop("uid")  # ty: ignore[invalid-argument-type]
                     plants_in_config.append(plant_uid)
-                    plant["ecosystem_uid"] = uid  # ty: ignore[invalid-key]
-                    plant["in_config"] = True  # ty: ignore[invalid-key]
+                    plant["ecosystem_uid"] = uid  # ty: ignore[invalid-typed-dict-key]
+                    plant["in_config"] = True  # ty: ignore[invalid-typed-dict-key]
                     await Plant.update_or_create(
                         session, uid=plant_uid, values=plant)
 
@@ -674,7 +674,7 @@ class GaiaEvents(AsyncEventHandler):
                 management_value: int = 0
                 for management in gv.ManagementFlags:
                     try:
-                        if ecosystem_management[management.name]:  # ty: ignore[invalid-key]
+                        if ecosystem_management[management.name]:  # ty: ignore[invalid-typed-dict-key]
                             management_value |= management.value
                     except KeyError:
                         # Not implemented in gaia yet

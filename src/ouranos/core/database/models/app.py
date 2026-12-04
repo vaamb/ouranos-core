@@ -1338,7 +1338,7 @@ class WikiTagged:
     ) -> Select:
         lookup_keys["status"] = True
         tags_name: list[str] | None = lookup_keys.pop("tags_name", None)  #ty: ignore[invalid-assignment]
-        stmt = super()._generate_get_query(offset, limit, order_by, **lookup_keys)  # ty: ignore[unresolved-attribute]
+        stmt = super()._generate_get_query(offset, limit, order_by, **lookup_keys)  # ty: ignore[missing-attribute]
         if tags_name:
             stmt = stmt.join(WikiTag.articles)
             if isinstance(tags_name, list):
@@ -1574,7 +1574,7 @@ class WikiArticle(Base, WikiTagged, UpsertCRUDMixin, WikiObject):
         return next_name, list(diff)
 
     @classmethod
-    async def create(  # ty: ignore[invalid-method-override]
+    async def create(  # ty: ignore[incompatible-method-override]
             cls,
             session: AsyncSession,
             /,
@@ -1658,7 +1658,7 @@ class WikiArticle(Base, WikiTagged, UpsertCRUDMixin, WikiObject):
         return result.scalar_one_or_none()
 
     @classmethod
-    async def update(  # ty: ignore[invalid-method-override]
+    async def update(  # ty: ignore[incompatible-method-override]
             cls,
             session: AsyncSession,
             /,
@@ -1702,7 +1702,7 @@ class WikiArticle(Base, WikiTagged, UpsertCRUDMixin, WikiObject):
         await article.set_content(content)
 
     @classmethod
-    async def delete(  # ty: ignore[invalid-method-override]
+    async def delete(  # ty: ignore[incompatible-method-override]
             cls,
             session: AsyncSession,
             /,

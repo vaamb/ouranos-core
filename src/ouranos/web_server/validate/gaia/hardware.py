@@ -119,7 +119,7 @@ class HardwareInfo(gv.AnonymousHardwareConfig, _HardwareInfo):
 
     @field_validator("groups", mode="before")
     @classmethod
-    def parse_groups(cls, value: list[HardwareGroup]):  # ty: ignore[invalid-method-override]
+    def parse_groups(cls, value: list[HardwareGroup]):  # ty: ignore[incompatible-method-override]
         if isinstance(value, list):
             return {group.name for group in value}
         return value

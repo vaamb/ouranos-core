@@ -743,7 +743,7 @@ class EnvironmentParameter(Base, UpsertCRUDMixin):
             values: gv.ClimateConfigDict,
     ) -> gv.ClimateConfigDict:
         measure = await Measure.get_or_create(session, name=linked_measure)
-        values["linked_measure_id"] = measure.id  # ty: ignore[invalid-key]
+        values["linked_measure_id"] = measure.id  # ty: ignore[invalid-typed-dict-key]
         return values
 
     @classmethod
@@ -758,16 +758,16 @@ class EnvironmentParameter(Base, UpsertCRUDMixin):
         for direction in ("increase", "decrease"):
             actuator_group_name: str | None = linked_actuators[direction]
             if actuator_group_name is None:
-                values[f"linked_actuator_group_{direction}_name"] = None  # ty: ignore[invalid-key]
+                values[f"linked_actuator_group_{direction}_name"] = None  # ty: ignore[non-literal-typed-dict-key]
                 continue
             await HardwareGroup.create(
                 session, ecosystem_uid=ecosystem_uid, name=actuator_group_name,
                 _on_conflict_do="nothing")
-            values[f"linked_actuator_group_{direction}_name"] = actuator_group_name  # ty: ignore[invalid-key]
+            values[f"linked_actuator_group_{direction}_name"] = actuator_group_name  # ty: ignore[non-literal-typed-dict-key]
         return values
 
     @classmethod
-    async def create(  # ty: ignore[invalid-method-override]
+    async def create(  # ty: ignore[incompatible-method-override]
             cls,
             session: AsyncSession,
             /,
@@ -788,7 +788,7 @@ class EnvironmentParameter(Base, UpsertCRUDMixin):
             session, values=values, _on_conflict_do=_on_conflict_do, **lookup_keys)
 
     @classmethod
-    async def update(  # ty: ignore[invalid-method-override]
+    async def update(  # ty: ignore[incompatible-method-override]
             cls,
             session: AsyncSession,
             /,
@@ -855,16 +855,16 @@ class WeatherEvent(Base, UpsertCRUDMixin):
             values: gv.WeatherConfigDict,
     ) -> gv.WeatherConfigDict:
         if actuator_group_name is None:
-            values["linked_actuator_group_name"] = None  # ty: ignore[invalid-key]
+            values["linked_actuator_group_name"] = None  # ty: ignore[invalid-typed-dict-key]
         else:
             await HardwareGroup.create(
                 session, ecosystem_uid=ecosystem_uid, name=actuator_group_name,
                 _on_conflict_do="nothing")
-            values["linked_actuator_group_name"] = actuator_group_name  # ty: ignore[invalid-key]
+            values["linked_actuator_group_name"] = actuator_group_name  # ty: ignore[invalid-typed-dict-key]
         return values
 
     @classmethod
-    async def create(  # ty: ignore[invalid-method-override]
+    async def create(  # ty: ignore[incompatible-method-override]
             cls,
             session: AsyncSession,
             /,
@@ -883,7 +883,7 @@ class WeatherEvent(Base, UpsertCRUDMixin):
             session, values=values, _on_conflict_do=_on_conflict_do, **lookup_keys)
 
     @classmethod
-    async def update(  # ty: ignore[invalid-method-override]
+    async def update(  # ty: ignore[incompatible-method-override]
             cls,
             session: AsyncSession,
             /,
@@ -999,7 +999,7 @@ class Hardware(Base, CachedCRUDMixin, InConfigMixin):
         measures_to_attach: list[int] = []
         for m in measures:
             if hasattr(m, "model_dump"):
-                m = m.model_dump()  # ty: ignore[call-non-callable]
+                m = m.model_dump()  # ty: ignore[not-callable]
             m: gv.MeasureDict
             measure = await Measure.get_or_create(
                 session, name=m["name"], values={"unit": m["unit"]})
@@ -1076,7 +1076,7 @@ class Hardware(Base, CachedCRUDMixin, InConfigMixin):
         await session.execute(stmt)
 
     @classmethod
-    async def create(  # ty: ignore[invalid-method-override]
+    async def create(  # ty: ignore[incompatible-method-override]
             cls,
             session: AsyncSession,
             /,
@@ -1415,11 +1415,11 @@ class Plant(Base, CachedCRUDMixin, InConfigMixin):
         result = await session.execute(stmt)
         # Clear the cache of the hardware removed. Which ones were removed is
         # unknown without a prior SELECT, so clear the whole cache
-        if result.rowcount:  # ty: ignore[unresolved-attribute]
+        if result.rowcount:  # ty: ignore[missing-attribute]
             Hardware._cache.clear()
 
     @classmethod
-    async def create(  # ty: ignore[invalid-method-override]  # see `UpsertCRUDMixin.create()`
+    async def create(  # ty: ignore[incompatible-method-override]  # see `UpsertCRUDMixin.create()`
             cls,
             session: AsyncSession,
             /,
