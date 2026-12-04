@@ -24,7 +24,7 @@ class ImmutableDict(dict[str, Any]):
     def __reduce__(self):
         return ImmutableDict, (dict(self),)
 
-    def update(self, other: dict[str, Any]) -> None:  # ty: ignore[invalid-method-override]
+    def update(self, other: dict[str, Any]) -> None:  # ty: ignore[incompatible-method-override]
         raise AttributeError
 
     def pop(self, key: object, default: Any = None) -> Any:
@@ -61,7 +61,7 @@ class ConfigHelper:
         sys.path.insert(0, str(lookup_dir))
 
         try:
-            import config  # ty: ignore[unresolved-import]
+            import config  # ty: ignore[import-not-found]
         except ImportError as e:
             stripped_warning(
                 f"Could not load config module. Error msg: `{e.__class__.__name__}: {e}`")
@@ -188,7 +188,7 @@ class PathsHelper:
         except KeyError:
             try:
                 config = ConfigHelper.get_config()
-                path = Path(config[dir_name])  # ty: ignore[invalid-key]
+                path = Path(config[dir_name])  # ty: ignore[non-literal-typed-dict-key]
             except (TypeError, ValueError):
                 raise ValueError(f"Config.{dir_name} is not a valid directory.")
             else:

@@ -115,11 +115,11 @@ class HardwareInfo(gv.AnonymousHardwareConfig, _HardwareInfo):
 
     ecosystem_uid: str
     last_log: datetime | None = None
-    plants: list[PlantSummary]
+    plants: list[PlantSummary]  # ty: ignore[incompatible-attribute-override]
 
     @field_validator("groups", mode="before")
     @classmethod
-    def parse_groups(cls, value: list[HardwareGroup]):  # ty: ignore[invalid-method-override]
+    def parse_groups(cls, value: list[HardwareGroup]):  # ty: ignore[incompatible-method-override]
         if isinstance(value, list):
             return {group.name for group in value}
         return value

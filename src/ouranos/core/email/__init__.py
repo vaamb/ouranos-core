@@ -2,7 +2,7 @@ from contextlib import asynccontextmanager
 from dataclasses import dataclass, field
 from email.message import EmailMessage
 from email.utils import make_msgid
-from typing import AsyncIterator, ClassVar, Self
+from typing import AsyncGenerator, ClassVar, Self
 
 import aiosmtplib
 
@@ -80,7 +80,7 @@ class Email:
 
     @classmethod
     @asynccontextmanager
-    async def record_messages(cls) -> AsyncIterator[list[Self]]:
+    async def record_messages(cls) -> AsyncGenerator[list[Self], None]:
         cls._outbox = []
 
         yield cls._outbox

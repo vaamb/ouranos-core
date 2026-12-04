@@ -366,7 +366,7 @@ class Plugin(Extension):
     def functionality(self) -> type[F]:
         """Get the managed functionality class."""
         # ty issue with TypeVar
-        return self._functionality  #ty: ignore[invalid-return-type]
+        return self._functionality  #ty: ignore[invalid-explicit-return]
 
     @property
     def executor(self) -> PluginExecutor:
@@ -517,7 +517,7 @@ class Plugin(Extension):
             self.setup_config(config_profile, config_override_dict)
             self.run_as_standalone()
 
-        return command  # ty: ignore[invalid-return-type]
+        return command  # ty: ignore[invalid-explicit-return]
 
     @property
     def command(self) -> Command:

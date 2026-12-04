@@ -91,6 +91,36 @@ class ColourFormatter(Formatter):
 
 
 def configure_logging(config: BaseConfigDict, log_dir: Path) -> None:
+    handlers: dict[str, dict[str, Any]] = {}
+    loggers: dict[str, dict[str, Any]] = {
+        "root": {
+            "handlers": [],
+            "level": "WARNING",
+        },
+        "ouranos": {
+            "handlers": [],
+            "level": "INFO",
+            "propagate": False,
+        },
+        # Plays a role similar to uvicorn.access but for SocketIO events
+        "ouranos.web_server.socketio": {
+            "handlers": [],
+            "level": "INFO",
+            "propagate": False,
+        },
+        # Log everything except "uvicorn.access" into the Ouranos log
+        "uvicorn": {
+            "handlers": [],
+            "level": "INFO",
+            "propagate": False,
+        },
+        # Uvicorn access logs have their own format and go to their own log file
+        "uvicorn.access": {
+            "handlers": [],
+            "level": "INFO",
+            "propagate": False,
+        },
+    }
     logging_config: dict[str, Any] = {
         "version": 1,
         "disable_existing_loggers": False,
@@ -107,53 +137,25 @@ def configure_logging(config: BaseConfigDict, log_dir: Path) -> None:
                 "use_colours": False,
             },
         },
-        "handlers": {},
-        "loggers": {
-            "root": {
-                "handlers": [],
-                "level": "WARNING",
-            },
-            "ouranos": {
-                "handlers": [],
-                "level": "INFO",
-                "propagate": False,
-            },
-            # Plays a role similar to uvicorn.access but for SocketIO events
-            "ouranos.web_server.socketio": {
-                "handlers": [],
-                "level": "INFO",
-                "propagate": False,
-            },
-            # Log everything except "uvicorn.access" into the Ouranos log
-            "uvicorn": {
-                "handlers": [],
-                "level": "INFO",
-                "propagate": False,
-            },
-            # Uvicorn access logs have their own format and go to their own log file
-            "uvicorn.access": {
-                "handlers": [],
-                "level": "INFO",
-                "propagate": False,
-            },
-        },
+        "handlers": handlers,
+        "loggers": loggers,
     }
 
     # Patch handlers depending on the config requirements
     if config["LOG_TO_STDOUT"]:
         # Add the handlers
-        logging_config["handlers"]["stream_handler"] = {
+        handlers["stream_handler"] = {
             "level": "INFO",
             "formatter": "base",
             "class": "logging.StreamHandler",
         }
         # And wire them up
-        for logger in logging_config["loggers"].values():
-            logger["handlers"].append("stream_handler")  # ty: ignore[unresolved-attribute]
+        for logger in loggers.values():
+            logger["handlers"].append("stream_handler")
 
     if config["LOG_TO_FILE"]:
         # Add the handlers
-        logging_config["handlers"]["access_file_handler"] = {
+        handlers["access_file_handler"] = {
             "level": "INFO",
             "formatter": "access",
             "class": "logging.handlers.RotatingFileHandler",
@@ -162,7 +164,7 @@ def configure_logging(config: BaseConfigDict, log_dir: Path) -> None:
             "maxBytes": 512 * 1024,
             "backupCount": 4,
         }
-        logging_config["handlers"]["base_file_handler"] = {
+        handlers["base_file_handler"] = {
             "level": "INFO",
             "formatter": "base",
             "class": "logging.handlers.TimedRotatingFileHandler",
@@ -171,40 +173,40 @@ def configure_logging(config: BaseConfigDict, log_dir: Path) -> None:
             "backupCount": 4,
         }
         # And wire them up
-        for logger_name, logger in logging_config["loggers"].items():
+        for logger_name, logger in loggers.items():
             if logger_name in ("ouranos.web_server.socketio", "uvicorn.access"):
-                logger["handlers"].append("access_file_handler")  # ty: ignore[unresolved-attribute]
+                logger["handlers"].append("access_file_handler")
             else:
-                logger["handlers"].append("base_file_handler")  # ty: ignore[unresolved-attribute]
+                logger["handlers"].append("base_file_handler")
 
     if config["LOG_TO_DB"]:
         # Add the handlers
         from ouranos.core.database.models.logging import AccessLog, BaseLog
 
-        logging_config["handlers"]["access_db_handler"] = {
+        handlers["access_db_handler"] = {
             "level": "INFO",
             "class": "ouranos.core.logging.DBHandler",
             "table_model": AccessLog,
         }
-        logging_config["handlers"]["base_db_handler"] = {
+        handlers["base_db_handler"] = {
             "level": "INFO",
             "class": "ouranos.core.logging.DBHandler",
             "table_model": BaseLog,
         }
         # And wire them up
-        for logger_name, logger in logging_config["loggers"].items():
+        for logger_name, logger in loggers.items():
             if logger_name in ("ouranos.web_server.socketio", "uvicorn.access"):
-                logger["handlers"].append("access_db_handler")  # ty: ignore[unresolved-attribute]
+                logger["handlers"].append("access_db_handler")
             else:
-                logger["handlers"].append("base_db_handler")  # ty: ignore[unresolved-attribute]
+                logger["handlers"].append("base_db_handler")
 
     # Patch formatters, handlers and loggers if debugging
     if config["DEBUG"]:
         debug_fmt = "%(asctime)s %(levelname)s [%(filename)-20.20s:%(lineno)3d] %(name)-30.30s: %(message)s"
         logging_config["formatters"]["base"]["format"] = debug_fmt
-        for handler in logging_config["handlers"].values():
+        for handler in handlers.values():
             handler["level"] = "DEBUG"
-        for logger_name, logger in logging_config["loggers"].items():
+        for logger_name, logger in loggers.items():
             if logger_name == "root":
                 # `aiosqlite` logs every write to a DB in debug mode, which would
                 # create a self-feeding loop.

@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from datetime import datetime, time
-from typing import Annotated, Optional
+from typing import Annotated, Any, Optional
 
 from pydantic import ConfigDict, Field, field_serializer, field_validator
 
@@ -53,7 +53,7 @@ class EcosystemBaseInfoUpdatePayload(BaseModel):
     status: bool | MissingValue = missing
 
 
-EcosystemInfo = sqlalchemy_to_pydantic(
+EcosystemInfo: Any = sqlalchemy_to_pydantic(
     Ecosystem,
     base=BaseModel,
     exclude=["management"],
@@ -163,7 +163,7 @@ class EnvironmentParameterUpdatePayload(BaseModel):
     alarm: float | None | MissingValue = missing
 
 
-_EnvironmentParameterInfo = sqlalchemy_to_pydantic(
+_EnvironmentParameterInfo: Any = sqlalchemy_to_pydantic(
     EnvironmentParameter,
     base=BaseModel,
     exclude=[
@@ -222,7 +222,7 @@ class WeatherEventUpdatePayload(BaseModel):
     linked_actuator: str | None | MissingValue = missing
 
 
-WeatherEventInfo = sqlalchemy_to_pydantic(
+WeatherEventInfo: Any = sqlalchemy_to_pydantic(
     WeatherEvent,
     base=BaseModel,
     exclude=[
@@ -246,7 +246,7 @@ class EcosystemWeatherEventsInfo(BaseModel):
 # ---------------------------------------------------------------------------
 #   Ecosystem actuators
 # ---------------------------------------------------------------------------
-ActuatorStateInfo = sqlalchemy_to_pydantic(
+ActuatorStateInfo: Any = sqlalchemy_to_pydantic(
     ActuatorState,
     base=BaseModel,
     exclude=["ecosystem_uid"],

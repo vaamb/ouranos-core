@@ -581,8 +581,8 @@ class GaiaEvents(AsyncEventHandler):
                 for hardware in payload["data"]:
                     hardware_uid = hardware.pop("uid")  # ty: ignore[invalid-argument-type]
                     hardware_in_config.append(hardware_uid)
-                    hardware["ecosystem_uid"] = uid  # ty: ignore[invalid-key]
-                    hardware["in_config"] = True  # ty: ignore[invalid-key]
+                    hardware["ecosystem_uid"] = uid  # ty: ignore[invalid-typed-dict-key]
+                    hardware["in_config"] = True  # ty: ignore[invalid-typed-dict-key]
                     # TODO: register multiplexer ?
                     del hardware["multiplexer_model"]  # noqa
                     if hardware["type"] == gv.HardwareType.camera:
@@ -629,8 +629,8 @@ class GaiaEvents(AsyncEventHandler):
                 for plant in payload["data"]:
                     plant_uid = plant.pop("uid")  # ty: ignore[invalid-argument-type]
                     plants_in_config.append(plant_uid)
-                    plant["ecosystem_uid"] = uid  # ty: ignore[invalid-key]
-                    plant["in_config"] = True  # ty: ignore[invalid-key]
+                    plant["ecosystem_uid"] = uid  # ty: ignore[invalid-typed-dict-key]
+                    plant["in_config"] = True  # ty: ignore[invalid-typed-dict-key]
                     await Plant.update_or_create(
                         session, uid=plant_uid, values=plant)
 
@@ -674,7 +674,7 @@ class GaiaEvents(AsyncEventHandler):
                 management_value: int = 0
                 for management in gv.ManagementFlags:
                     try:
-                        if ecosystem_management[management.name]:  # ty: ignore[invalid-key]
+                        if ecosystem_management[management.name]:  # ty: ignore[invalid-typed-dict-key]
                             management_value |= management.value
                     except KeyError:
                         # Not implemented in gaia yet
@@ -712,13 +712,13 @@ class GaiaEvents(AsyncEventHandler):
             for raw_record in ecosystem_data["records"]:
                 record = gv.SensorRecord(*raw_record)
                 record_timestamp = record.timestamp if record.timestamp else timestamp
-                sensors_data.append(cast(SensorDataRecordDict, {
+                sensors_data.append({
                     "ecosystem_uid": ecosystem["uid"],
                     "sensor_uid": record.sensor_uid,
                     "measure": record.measure,
                     "value": float(record.value),
                     "timestamp": record_timestamp,
-                }))
+                })
             for raw_alarm in ecosystem_data["alarms"]:
                 alarm = gv.SensorAlarm(*raw_alarm)
                 alarms_data.add(SensorAlarmTpl(
@@ -768,13 +768,13 @@ class GaiaEvents(AsyncEventHandler):
                 if record.timestamp.minute % logging_period == 0:
                     uid: str = record.ecosystem_uid
                     # Get the sensor data to log
-                    records_to_create.append(cast(SensorDataRecordDict, {
+                    records_to_create.append({
                         "ecosystem_uid": uid,
                         "sensor_uid": record.sensor_uid,
                         "measure": record.measure,
                         "value": record.value,
                         "timestamp": record.timestamp,
-                    }))
+                    })
                     # Mark the cached data as logged
                     logged_cached_data.append({
                         "id": record.id,
@@ -1022,13 +1022,13 @@ class GaiaEvents(AsyncEventHandler):
                 record = gv.SensorRecord(*raw_record)
                 record_timestamp = record.timestamp if record.timestamp else timestamp
                 # Get the health data to log
-                health_data.append(cast(SensorDataRecordDict, {
+                health_data.append({
                     "ecosystem_uid": ecosystem["uid"],
                     "sensor_uid": record.sensor_uid,
                     "measure": record.measure,
                     "value": float(record.value),
                     "timestamp": record_timestamp,
-                }))
+                })
                 # Get the hardware to update
                 hardware_to_update[record.sensor_uid] = {
                     "uid": record.sensor_uid,

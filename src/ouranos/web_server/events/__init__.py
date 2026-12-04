@@ -321,15 +321,15 @@ class DispatcherEvents(AsyncEventHandler):
                 payload_data = payload["data"]
                 uid: str = payload["uid"]
                 # Add extra functionalities required
-                payload_data["switches"] = payload_data["climate"] or payload_data["light"]  # ty: ignore[invalid-key]
+                payload_data["switches"] = payload_data["climate"] or payload_data["light"]  # ty: ignore[invalid-typed-dict-key]
                 payload_data["ecosystem_data"] = \
-                    await Ecosystem.check_if_recent_sensor_data(  # ty: ignore[invalid-key]
+                    await Ecosystem.check_if_recent_sensor_data(  # ty: ignore[invalid-typed-dict-key]
                         session, uid=uid, level=gv.HardwareLevel.ecosystem),
                 payload_data["environment_data"] = \
-                    await Ecosystem.check_if_recent_sensor_data(  # ty: ignore[invalid-key]
+                    await Ecosystem.check_if_recent_sensor_data(  # ty: ignore[invalid-typed-dict-key]
                         session, uid=uid, level=gv.HardwareLevel.environment)
                 payload_data["plants_data"] = \
-                    await Ecosystem.check_if_recent_sensor_data(  # ty: ignore[invalid-key]
+                    await Ecosystem.check_if_recent_sensor_data(  # ty: ignore[invalid-typed-dict-key]
                         session, uid=uid, level=gv.HardwareLevel.plants)
                 rv.append({
                     "uid": uid,
