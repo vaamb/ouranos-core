@@ -43,6 +43,8 @@
   client fixtures, instead of being imported into a single `test_routes.py` module (#526)
 - Split the "ecosystem" route tests into `test_ecosystem`, `test_environment_parameter`,
   `test_weather_event` and `test_actuator`, mirroring the route modules (#526)
+- `ty` bumped to 1.0.0: renamed rules updated in the `ty: ignore` comments, and its new
+  diagnostics fixed, mostly with tighter annotations rather than new ignores (#528)
 
 ---
 
