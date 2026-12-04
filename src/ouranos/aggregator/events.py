@@ -712,13 +712,13 @@ class GaiaEvents(AsyncEventHandler):
             for raw_record in ecosystem_data["records"]:
                 record = gv.SensorRecord(*raw_record)
                 record_timestamp = record.timestamp if record.timestamp else timestamp
-                sensors_data.append(cast(SensorDataRecordDict, {
+                sensors_data.append({
                     "ecosystem_uid": ecosystem["uid"],
                     "sensor_uid": record.sensor_uid,
                     "measure": record.measure,
                     "value": float(record.value),
                     "timestamp": record_timestamp,
-                }))
+                })
             for raw_alarm in ecosystem_data["alarms"]:
                 alarm = gv.SensorAlarm(*raw_alarm)
                 alarms_data.add(SensorAlarmTpl(
@@ -768,13 +768,13 @@ class GaiaEvents(AsyncEventHandler):
                 if record.timestamp.minute % logging_period == 0:
                     uid: str = record.ecosystem_uid
                     # Get the sensor data to log
-                    records_to_create.append(cast(SensorDataRecordDict, {
+                    records_to_create.append({
                         "ecosystem_uid": uid,
                         "sensor_uid": record.sensor_uid,
                         "measure": record.measure,
                         "value": record.value,
                         "timestamp": record.timestamp,
-                    }))
+                    })
                     # Mark the cached data as logged
                     logged_cached_data.append({
                         "id": record.id,
@@ -1022,13 +1022,13 @@ class GaiaEvents(AsyncEventHandler):
                 record = gv.SensorRecord(*raw_record)
                 record_timestamp = record.timestamp if record.timestamp else timestamp
                 # Get the health data to log
-                health_data.append(cast(SensorDataRecordDict, {
+                health_data.append({
                     "ecosystem_uid": ecosystem["uid"],
                     "sensor_uid": record.sensor_uid,
                     "measure": record.measure,
                     "value": float(record.value),
                     "timestamp": record_timestamp,
-                }))
+                })
                 # Get the hardware to update
                 hardware_to_update[record.sensor_uid] = {
                     "uid": record.sensor_uid,

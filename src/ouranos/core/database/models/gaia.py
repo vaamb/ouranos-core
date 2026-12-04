@@ -755,15 +755,18 @@ class EnvironmentParameter(Base, UpsertCRUDMixin):
             linked_actuators: gv.ActuatorCoupleDict,
             values: gv.ClimateConfigDict,
     ) -> gv.ClimateConfigDict:
-        for direction in ("increase", "decrease"):
+        for direction, key in (
+                ("increase", "linked_actuator_group_increase_name"),
+                ("decrease", "linked_actuator_group_decrease_name"),
+        ):
             actuator_group_name: str | None = linked_actuators[direction]
             if actuator_group_name is None:
-                values[f"linked_actuator_group_{direction}_name"] = None  # ty: ignore[non-literal-typed-dict-key]
+                values[key] = None  # ty: ignore[invalid-typed-dict-key]
                 continue
             await HardwareGroup.create(
                 session, ecosystem_uid=ecosystem_uid, name=actuator_group_name,
                 _on_conflict_do="nothing")
-            values[f"linked_actuator_group_{direction}_name"] = actuator_group_name  # ty: ignore[non-literal-typed-dict-key]
+            values[key] = actuator_group_name  # ty: ignore[invalid-typed-dict-key]
         return values
 
     @classmethod

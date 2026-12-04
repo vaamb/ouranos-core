@@ -142,8 +142,14 @@ class Role(Base):
 
 class UserMixin(ToDictMixin):
     id: int
-    username: str | None
-    role: Role | None
+    # Read-only for type checking, as `User` and `AnonymousUser` narrow them
+    if t.TYPE_CHECKING:
+        @property
+        def username(self) -> str | None: ...
+
+        @property
+        def role(self) -> Role | None: ...
+
     firstname: str | None
     lastname: str | None
     active: bool

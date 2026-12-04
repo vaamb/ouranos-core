@@ -748,6 +748,8 @@ class ArchivableMixin:
         __table__: Table
         id: Mapped[int]
 
+        def to_dict(self, exclude: list | None = None) -> dict: ...
+
     @classmethod
     def get_archive_table(cls) -> str:
         """Return the name of the table the data is archived to"""
