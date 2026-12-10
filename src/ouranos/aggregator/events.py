@@ -18,6 +18,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from dispatcher import AsyncDispatcher, AsyncEventHandler
 import gaia_validators as gv
+from gaia_validators import EMPTY
 from gaia_validators.image import SerializableImage, SerializableImagePayload
 
 from ouranos import current_app, db, json
@@ -43,7 +44,7 @@ if t.TYPE_CHECKING:
 
 PT = TypeVar("PT", dict, list[dict])
 
-data_type: TypeAlias = dict | list | str | tuple | None | gv.Empty
+data_type: TypeAlias = dict | list | str | tuple | None | EMPTY
 
 
 class EcosystemStatus(TypedDict):
@@ -99,13 +100,13 @@ def registration_required(func: Callable[..., Awaitable[Any]]):
     assert isinstance(func, FunctionType)
 
     @wraps(func)
-    async def wrapper(self: GaiaEvents, sid: UUID, data: data_type = gv.empty):
+    async def wrapper(self: GaiaEvents, sid: UUID, data: data_type = EMPTY):
         async with self.session(sid) as session:
             engine_uid: str | None = session.get("engine_uid")
         if engine_uid is None:
             raise NotRegisteredError(f"Engine with sid {sid} is not registered.")
         else:
-            if data is not gv.empty:
+            if data is not EMPTY:
                 return await func(self, sid, data, engine_uid)
             return await func(self, sid, engine_uid)
     return wrapper
@@ -141,7 +142,7 @@ def dispatch_to_application(func: Callable[..., Awaitable[Any]]):
     @wraps(func)
     async def wrapper(self: GaiaEvents, sid: str, data: data_type, *args):
         event: str = func.__name__[3:]
-        assert not isinstance(data, gv.Empty)
+        assert data is not EMPTY
         await self.internal_dispatcher.emit(
             event, data=data, namespace="application-internal", ttl=15)
         return await func(self, sid, data, *args)
