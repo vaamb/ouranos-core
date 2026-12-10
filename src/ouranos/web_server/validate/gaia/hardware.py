@@ -7,7 +7,7 @@ from typing import Type, TypeVar
 from pydantic import ConfigDict, field_serializer, field_validator
 
 import gaia_validators as gv
-from gaia_validators import MissingValue, missing, safe_enum_from_name
+from gaia_validators import MISSING, safe_enum_from_name
 
 from ouranos.core.validate.base import BaseModel
 from ouranos.core.database.models.gaia import HardwareGroup
@@ -31,21 +31,21 @@ class HardwareType(BaseModel):
 
 
 class HardwareUpdatePayload(BaseModel):
-    name: str | MissingValue = missing
-    active: bool | MissingValue = missing
-    address: str | MissingValue = missing
-    type: gv.HardwareType | MissingValue = missing
-    level: gv.HardwareLevel | MissingValue = missing
-    groups: set[str] | MissingValue = missing
-    model: str | MissingValue = missing
-    measures: list[str] | MissingValue = missing
-    plants: list[str] | MissingValue = missing
-    multiplexer_model: str | MissingValue = missing
+    name: str | MISSING = MISSING
+    active: bool | MISSING = MISSING
+    address: str | MISSING = MISSING
+    type: gv.HardwareType | MISSING = MISSING
+    level: gv.HardwareLevel | MISSING = MISSING
+    groups: set[str] | MISSING = MISSING
+    model: str | MISSING = MISSING
+    measures: list[str] | MISSING = MISSING
+    plants: list[str] | MISSING = MISSING
+    multiplexer_model: str | MISSING = MISSING
 
     @field_validator("type", mode="before")
     @classmethod
     def parse_type(cls, value):
-        if value == missing:
+        if value is MISSING:
             return value
         if isinstance(value, int):
             return gv.HardwareType(value)
@@ -54,14 +54,14 @@ class HardwareUpdatePayload(BaseModel):
     @field_validator("level", mode="before")
     @classmethod
     def parse_level(cls, value):
-        if value == missing:
+        if value is MISSING:
             return value
         return safe_enum_from_name(gv.HardwareLevel, value)
 
     @field_validator("groups", mode="before")
     @classmethod
     def parse_groups(cls, value: str | list[str]):
-        if value == missing:
+        if value is MISSING:
             return value
         if isinstance(value, str):
             return {value}
@@ -70,7 +70,7 @@ class HardwareUpdatePayload(BaseModel):
     @field_validator("measures", mode="before")
     @classmethod
     def parse_measures(cls, value: str | list[str] | list[dict[str, str | None]] | None):
-        if value == missing:
+        if value is MISSING:
             return value
         if value is None:
             return []
@@ -90,7 +90,7 @@ class HardwareUpdatePayload(BaseModel):
     @field_validator("plants", mode="before")
     @classmethod
     def parse_plants(cls, value: str | list[str] | None):
-        if value == missing:
+        if value is MISSING:
             return value
         if value is None:
             return []

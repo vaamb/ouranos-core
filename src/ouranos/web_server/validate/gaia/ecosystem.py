@@ -6,7 +6,7 @@ from typing import Annotated, Any, Optional
 from pydantic import ConfigDict, Field, field_serializer, field_validator
 
 import gaia_validators as gv
-from gaia_validators import MissingValue, missing, safe_enum_from_name
+from gaia_validators import MISSING, safe_enum_from_name
 
 from ouranos.core.database.models.gaia import (
     ActuatorState, Ecosystem, EnvironmentParameter, HardwareGroup, Measure,
@@ -49,8 +49,8 @@ class EcosystemCreationPayload(BaseModel):
 
 
 class EcosystemBaseInfoUpdatePayload(BaseModel):
-    name: str | MissingValue = missing
-    status: bool | MissingValue = missing
+    name: str | MISSING = MISSING
+    status: bool | MISSING = MISSING
 
 
 EcosystemInfo: Any = sqlalchemy_to_pydantic(
@@ -69,14 +69,14 @@ EcosystemInfo: Any = sqlalchemy_to_pydantic(
 #   Ecosystem management
 # ---------------------------------------------------------------------------
 class EcosystemManagementUpdatePayload(BaseModel):
-    sensors: bool | MissingValue = missing
-    light: bool | MissingValue = missing
-    climate: bool | MissingValue = missing
-    watering: bool | MissingValue = missing
-    health: bool | MissingValue = missing
-    alarms: bool | MissingValue = missing
-    pictures: bool | MissingValue = missing
-    database: bool | MissingValue = missing
+    sensors: bool | MISSING = MISSING
+    light: bool | MISSING = MISSING
+    climate: bool | MISSING = MISSING
+    watering: bool | MISSING = MISSING
+    health: bool | MISSING = MISSING
+    alarms: bool | MISSING = MISSING
+    pictures: bool | MISSING = MISSING
+    database: bool | MISSING = MISSING
 
 
 class ManagementInfo(BaseModel):
@@ -122,11 +122,11 @@ class EcosystemLightInfo(gv.LightingHours, _EcosystemLightInfo):
 
 
 class NycthemeralCycleUpdatePayload(BaseModel):
-    span: gv.NycthemeralSpanMethod | MissingValue = missing
-    lighting: gv.LightingMethod | MissingValue = missing
-    target: str | None | MissingValue = missing
-    day: time | MissingValue = missing
-    night: time | MissingValue = missing
+    span: gv.NycthemeralSpanMethod | MISSING = MISSING
+    lighting: gv.LightingMethod | MISSING = MISSING
+    target: str | None | MISSING = MISSING
+    day: time | MISSING = MISSING
+    night: time | MISSING = MISSING
 
     @field_validator("span", mode="before")
     def parse_span(cls, value):
@@ -157,10 +157,10 @@ class EnvironmentParameterCreationPayload(gv.ClimateConfig):
 
 
 class EnvironmentParameterUpdatePayload(BaseModel):
-    day: float | MissingValue = missing
-    night: float | MissingValue = missing
-    hysteresis: float | MissingValue = missing
-    alarm: float | None | MissingValue = missing
+    day: float | MISSING = MISSING
+    night: float | MISSING = MISSING
+    hysteresis: float | MISSING = MISSING
+    alarm: float | None | MISSING = MISSING
 
 
 _EnvironmentParameterInfo: Any = sqlalchemy_to_pydantic(
@@ -216,10 +216,10 @@ class WeatherEventCreationPayload(gv.WeatherConfig):
 
 
 class WeatherEventUpdatePayload(BaseModel):
-    pattern: str | MissingValue = missing
-    duration: Annotated[float, Field(gt=0.0)] | MissingValue = missing
-    level: Annotated[float, Field(ge=0.0, le=100.0)] | MissingValue = missing
-    linked_actuator: str | None | MissingValue = missing
+    pattern: str | MISSING = MISSING
+    duration: Annotated[float, Field(gt=0.0)] | MISSING = MISSING
+    level: Annotated[float, Field(ge=0.0, le=100.0)] | MISSING = MISSING
+    linked_actuator: str | None | MISSING = MISSING
 
 
 WeatherEventInfo: Any = sqlalchemy_to_pydantic(
