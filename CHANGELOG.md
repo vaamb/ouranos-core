@@ -17,10 +17,20 @@
   created on connection (#525)
 - `Ecosystem.turn_light()`, `GaiaEvents.turn_light()` and the "turn_light" Socket.IO event
   are deprecated in favour of `turn_actuator()` and the "turn_actuator" route (#525)
-- `gaia-validators` bumped to 0.13.1 (#525)
+- `gaia-validators` bumped to 0.14.0 (#525, #529)
 - Split the "gaia/ecosystem" routes into `ecosystem`, `environment_parameter`,
   `weather_event` and `actuator` modules, each with its own OpenAPI tag; paths are
   unchanged (#526)
+- **Breaking**: the actuator groups of climate parameters and weather events follow
+  gaia-validators' new format. Climate's `linked_actuators: {increase, decrease}` is
+  flattened into `linked_actuator_group_increase` / `linked_actuator_group_decrease`, and
+  weather's `linked_actuator` is renamed `linked_actuator_group`, in the creation and update
+  payloads as in the returned data (part of `REST_CONTRACT` 3). Each takes a group name,
+  `null` for no actuator, or `"<DEFAULT>"` (the default when omitted) for the parameter's
+  default group; a weather `null` used to mean the default group and now unlinks it (#529)
+- The climate update route now accepts the actuator groups and the linked measure, and an
+  update only changes the actuator group directions it carries, instead of replacing both
+  (#529)
 
 ### Fixed
 - Every actuator group gets its own state and records. They were keyed by hardware type,
@@ -45,6 +55,10 @@
   `test_weather_event` and `test_actuator`, mirroring the route modules (#526)
 - `ty` bumped to 1.0.0: renamed rules updated in the `ty: ignore` comments, and its new
   diagnostics fixed, mostly with tighter annotations rather than new ignores (#528)
+- Tests that a creation without actuator groups sends `"<DEFAULT>"` to Gaia, not `null`,
+  and that a climate update linking one direction leaves the other one untouched. The
+  `EnvironmentParameter` model tests move from `aggregator/test_events.py` to a new
+  `base/test_gaia_models.py` (#529)
 
 ---
 
