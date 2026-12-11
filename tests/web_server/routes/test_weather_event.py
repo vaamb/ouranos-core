@@ -19,12 +19,14 @@ class TestWeatherEventEcosystem(ClimateAware, UsersAware):
 
         data = json.loads(response.text)[0]
         assert data["uid"] == g_data.ecosystem_uid
-        event_1 = data["weather_events"][0]
-        assert event_1["parameter"] == g_data.weather["parameter"]
-        assert event_1["pattern"] == g_data.weather["pattern"]
-        assert event_1["duration"] == g_data.weather["duration"]
-        assert event_1["level"] == g_data.weather["level"]
-        assert event_1["linked_actuator"] == g_data.weather["linked_actuator"]
+        events = data["weather_events"]
+        assert len(events) == 1
+        event = events[0]
+        assert event["parameter"] == g_data.weather["parameter"]
+        assert event["pattern"] == g_data.weather["pattern"]
+        assert event["duration"] == g_data.weather["duration"]
+        assert event["level"] == g_data.weather["level"]
+        assert event["linked_actuator_group"] == g_data.weather["linked_actuator_group"]
 
     def test_get(self, client: TestClient):
         response = client.get(
@@ -33,12 +35,14 @@ class TestWeatherEventEcosystem(ClimateAware, UsersAware):
 
         data = json.loads(response.text)
         assert data["uid"] == g_data.ecosystem_uid
-        event_1 = data["weather_events"][0]
-        assert event_1["parameter"] == g_data.weather["parameter"]
-        assert event_1["pattern"] == g_data.weather["pattern"]
-        assert event_1["duration"] == g_data.weather["duration"]
-        assert event_1["level"] == g_data.weather["level"]
-        assert event_1["linked_actuator"] == g_data.weather["linked_actuator"]
+        events = data["weather_events"]
+        assert len(events) == 1
+        event = events[0]
+        assert event["parameter"] == g_data.weather["parameter"]
+        assert event["pattern"] == g_data.weather["pattern"]
+        assert event["duration"] == g_data.weather["duration"]
+        assert event["level"] == g_data.weather["level"]
+        assert event["linked_actuator_group"] == g_data.weather["linked_actuator_group"]
 
     def test_get_failure_wrong_ecosystem(self, client: TestClient):
         response = client.get(
@@ -74,21 +78,40 @@ class TestWeatherEventEcosystem(ClimateAware, UsersAware):
 
         response = client_operator.post(
             f"/api/gaia/ecosystem/u/{g_data.ecosystem_uid}/weather_event/u",
-            json=payload,
-        )
+            json=payload)
         assert response.status_code == 202
 
         dispatched = mock_dispatcher.emit_store[0]
         assert dispatched["event"] == "crud"
-        assert dispatched["data"]["routing"]["engine_uid"] == g_data.engine_uid
-        assert dispatched["data"]["routing"]["ecosystem_uid"] == g_data.ecosystem_uid
-        assert dispatched["data"]["action"] == gv.CrudAction.create
-        assert dispatched["data"]["target"] == "weather_event"
-        assert dispatched["data"]["kwargs"]["parameter"] == payload["parameter"]
-        assert dispatched["data"]["kwargs"]["pattern"] == payload["pattern"]
-        assert dispatched["data"]["kwargs"]["duration"] == payload["duration"]
-        assert dispatched["data"]["kwargs"]["level"] == payload["level"]
-        assert dispatched["data"]["kwargs"]["linked_actuator"] == payload["linked_actuator"]
+        data = dispatched["data"]
+        assert data["routing"]["engine_uid"] == g_data.engine_uid
+        assert data["routing"]["ecosystem_uid"] == g_data.ecosystem_uid
+        assert data["action"] == gv.CrudAction.create
+        assert data["target"] == "weather_event"
+        assert data["kwargs"]["parameter"] == payload["parameter"]
+        assert data["kwargs"]["pattern"] == payload["pattern"]
+        assert data["kwargs"]["duration"] == payload["duration"]
+        assert data["kwargs"]["level"] == payload["level"]
+        assert data["kwargs"]["linked_actuator_group"] == payload["linked_actuator_group"]
+
+    def test_create_default_actuator_group(
+            self,
+            client_operator: TestClient,
+            mock_dispatcher: MockAsyncDispatcher,
+    ):
+        # Gaia must receive the `<DEFAULT>` token, `None` would unlink the group
+        payload = g_data.weather.copy()
+        payload["parameter"] = "rain"
+        del payload["linked_actuator_group"]
+
+        response = client_operator.post(
+            f"/api/gaia/ecosystem/u/{g_data.ecosystem_uid}/weather_event/u",
+            json=payload,
+        )
+        assert response.status_code == 202
+
+        kwargs = mock_dispatcher.emit_store[0]["data"]["kwargs"]
+        assert kwargs["linked_actuator_group"] == gv.DEFAULT_TOKEN
 
 
 class TestWeatherEventUnique(ClimateAware, UsersAware):
@@ -104,7 +127,7 @@ class TestWeatherEventUnique(ClimateAware, UsersAware):
         assert data["pattern"] == g_data.weather["pattern"]
         assert data["duration"] == g_data.weather["duration"]
         assert data["level"] == g_data.weather["level"]
-        assert data["linked_actuator"] == g_data.weather["linked_actuator"]
+        assert data["linked_actuator_group"] == g_data.weather["linked_actuator_group"]
 
     def test_get_failure_wrong_ecosystem(self, client: TestClient):
         response = client.get(
@@ -147,24 +170,25 @@ class TestWeatherEventUnique(ClimateAware, UsersAware):
         payload = g_data.weather.copy()
         del payload["parameter"]
         payload["duration"] = 42.0
+        payload["linked_actuator_group"] = gv.DEFAULT_TOKEN
 
         response = client_operator.put(
             f"/api/gaia/ecosystem/u/{g_data.ecosystem_uid}/weather_event/u/{parameter}",
-            json=payload,
-        )
+            json=payload)
         assert response.status_code == 202
 
         dispatched = mock_dispatcher.emit_store[0]
         assert dispatched["event"] == "crud"
-        assert dispatched["data"]["routing"]["engine_uid"] == g_data.engine_uid
-        assert dispatched["data"]["routing"]["ecosystem_uid"] == g_data.ecosystem_uid
-        assert dispatched["data"]["action"] == gv.CrudAction.update
-        assert dispatched["data"]["target"] == "weather_event"
-        assert dispatched["data"]["kwargs"]["parameter"] == parameter
-        assert dispatched["data"]["kwargs"]["pattern"] == payload["pattern"]
-        assert dispatched["data"]["kwargs"]["duration"] == payload["duration"]
-        assert dispatched["data"]["kwargs"]["level"] == payload["level"]
-        assert dispatched["data"]["kwargs"]["linked_actuator"] == payload["linked_actuator"]
+        data = dispatched["data"]
+        assert data["routing"]["engine_uid"] == g_data.engine_uid
+        assert data["routing"]["ecosystem_uid"] == g_data.ecosystem_uid
+        assert data["action"] == gv.CrudAction.update
+        assert data["target"] == "weather_event"
+        assert data["kwargs"]["parameter"] == parameter
+        assert data["kwargs"]["pattern"] == payload["pattern"]
+        assert data["kwargs"]["duration"] == payload["duration"]
+        assert data["kwargs"]["level"] == payload["level"]
+        assert data["kwargs"]["linked_actuator_group"] == payload["linked_actuator_group"]
 
     def test_delete_failure_anon(self, client: TestClient):
         response = client.delete(
@@ -189,8 +213,9 @@ class TestWeatherEventUnique(ClimateAware, UsersAware):
 
         dispatched = mock_dispatcher.emit_store[0]
         assert dispatched["event"] == "crud"
-        assert dispatched["data"]["routing"]["engine_uid"] == g_data.engine_uid
-        assert dispatched["data"]["routing"]["ecosystem_uid"] == g_data.ecosystem_uid
-        assert dispatched["data"]["action"] == gv.CrudAction.delete
-        assert dispatched["data"]["target"] == "weather_event"
-        assert dispatched["data"]["kwargs"]["parameter"] == parameter
+        data = dispatched["data"]
+        assert data["routing"]["engine_uid"] == g_data.engine_uid
+        assert data["routing"]["ecosystem_uid"] == g_data.ecosystem_uid
+        assert data["action"] == gv.CrudAction.delete
+        assert data["target"] == "weather_event"
+        assert data["kwargs"]["parameter"] == parameter

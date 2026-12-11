@@ -38,9 +38,9 @@ class TestEnvironmentParameterEcosystem(ClimateAware, UsersAware):
         assert parameter_1["hysteresis"] == g_data.climate["hysteresis"]
         assert parameter_1["alarm"] == g_data.climate["alarm"]
         assert parameter_1["linked_actuator_group_increase"] == \
-               g_data.climate["linked_actuators"]["increase"]
+               g_data.climate["linked_actuator_group_increase"]
         assert parameter_1["linked_actuator_group_decrease"] == \
-               g_data.climate["linked_actuators"]["decrease"]
+               g_data.climate["linked_actuator_group_decrease"]
         assert parameter_1["linked_measure"] == g_data.climate["linked_measure"]
 
     def test_get_failure_wrong_ecosystem(self, client: TestClient):
@@ -89,6 +89,27 @@ class TestEnvironmentParameterEcosystem(ClimateAware, UsersAware):
         assert dispatched["data"]["target"] == "environment_parameter"
         assert dispatched["data"]["kwargs"]["parameter"] == payload["parameter"]
         assert dispatched["data"]["kwargs"]["day"] == payload["day"]
+
+    def test_create_default_actuator_groups(
+            self,
+            client_operator: TestClient,
+            mock_dispatcher: MockAsyncDispatcher,
+    ):
+        # Gaia must receive the `<DEFAULT>` token, `None` would unlink the groups
+        payload = g_data.climate.copy()
+        payload["parameter"] = "humidity"
+        del payload["linked_actuator_group_decrease"]
+        del payload["linked_actuator_group_increase"]
+
+        response = client_operator.post(
+            f"/api/gaia/ecosystem/u/{g_data.ecosystem_uid}/environment_parameter/u",
+            json=payload,
+        )
+        assert response.status_code == 202
+
+        kwargs = mock_dispatcher.emit_store[0]["data"]["kwargs"]
+        assert kwargs["linked_actuator_group_decrease"] == gv.DEFAULT_TOKEN
+        assert kwargs["linked_actuator_group_increase"] == gv.DEFAULT_TOKEN
 
 
 class TestEnvironmentParameterUnique(ClimateAware, UsersAware):

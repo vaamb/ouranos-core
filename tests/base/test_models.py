@@ -5,7 +5,6 @@ from unittest.mock import patch
 from typing import Optional
 
 from cachetools import TTLCache
-from gaia_validators import missing
 from sqlalchemy import insert, UniqueConstraint
 from sqlalchemy.dialects.mysql import dialect as mysql_dialect, insert as mysql_insert
 from sqlalchemy.dialects.postgresql import insert as pg_insert
@@ -13,6 +12,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Mapped, mapped_column
 from sqlalchemy.sql import desc, func
 
+from gaia_validators import MISSING
 from sqlalchemy_wrapper import AsyncSQLAlchemyWrapper
 
 from ouranos.core.database.models.abc import (
@@ -402,7 +402,7 @@ class TestCRUDMixinSingleKey:
                 session, name="Untouched", values={"age": 5})
 
             await ModelSingleKey.update(
-                session, name="Untouched", values={"age": missing})
+                session, name="Untouched", values={"age": MISSING})
 
             model = await ModelSingleKey.get(session, name="Untouched")
             assert model.age == 5
