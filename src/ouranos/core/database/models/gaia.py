@@ -852,16 +852,18 @@ class WeatherEvent(Base, UpsertCRUDMixin):
             session: AsyncSession,
             /,
             ecosystem_uid: str,
-            actuator_group_name: str | None,
             values: gv.WeatherConfigDict,
     ) -> gv.WeatherConfigDict:
-        if actuator_group_name is None:
+        linked_actuator_group = values.pop("linked_actuator_group", gv.MISSING)
+        if linked_actuator_group is gv.MISSING:
+            return values
+        if linked_actuator_group is None:
             values["linked_actuator_group_name"] = None  # ty: ignore[invalid-typed-dict-key]
         else:
             await HardwareGroup.create(
-                session, ecosystem_uid=ecosystem_uid, name=actuator_group_name,
+                session, ecosystem_uid=ecosystem_uid, name=linked_actuator_group,
                 _on_conflict_do="nothing")
-            values["linked_actuator_group_name"] = actuator_group_name  # ty: ignore[invalid-typed-dict-key]
+            values["linked_actuator_group_name"] = linked_actuator_group  # ty: ignore[invalid-typed-dict-key]
         return values
 
     @classmethod
@@ -876,10 +878,9 @@ class WeatherEvent(Base, UpsertCRUDMixin):
         if values is None:
             raise ValueError("values cannot be None")
         # Replace `linked_actuator_group` by its `linked_actuator_group_name` column
-        actuator_group_name = values.pop("linked_actuator_group")
         values = await cls._link_actuator_group(
             session, ecosystem_uid=lookup_keys["ecosystem_uid"],  # ty: ignore[invalid-argument-type]
-            actuator_group_name=actuator_group_name, values=values)
+            values=values)
         await super().create(
             session, values=values, _on_conflict_do=_on_conflict_do, **lookup_keys)
 
@@ -895,11 +896,9 @@ class WeatherEvent(Base, UpsertCRUDMixin):
         ecosystem_uid = lookup_keys.pop("ecosystem_uid")
         parameter = lookup_keys.pop("parameter")
         # Replace `linked_actuator_group`, if present, by its `linked_actuator_group_name` column
-        actuator_group_name = values.pop("linked_actuator_group", gv.MISSING)
-        if actuator_group_name is not gv.MISSING:
-            values = await cls._link_actuator_group(
-                session, ecosystem_uid=ecosystem_uid,  # ty: ignore[invalid-argument-type]
-                actuator_group_name=actuator_group_name, values=values)
+        values = await cls._link_actuator_group(
+            session, ecosystem_uid=ecosystem_uid,  # ty: ignore[invalid-argument-type]
+            values=values)
         await super().update(
             session, ecosystem_uid=ecosystem_uid, parameter=parameter, values=values)
 
