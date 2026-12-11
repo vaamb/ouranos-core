@@ -38,9 +38,9 @@ class TestEnvironmentParameterEcosystem(ClimateAware, UsersAware):
         assert parameter_1["hysteresis"] == g_data.climate["hysteresis"]
         assert parameter_1["alarm"] == g_data.climate["alarm"]
         assert parameter_1["linked_actuator_group_increase"] == \
-               g_data.climate["linked_actuators"]["increase"]
+               g_data.climate["linked_actuator_group_increase"]
         assert parameter_1["linked_actuator_group_decrease"] == \
-               g_data.climate["linked_actuators"]["decrease"]
+               g_data.climate["linked_actuator_group_decrease"]
         assert parameter_1["linked_measure"] == g_data.climate["linked_measure"]
 
     def test_get_failure_wrong_ecosystem(self, client: TestClient):

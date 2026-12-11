@@ -752,14 +752,17 @@ class EnvironmentParameter(Base, UpsertCRUDMixin):
             session: AsyncSession,
             /,
             ecosystem_uid: str,
-            linked_actuators: gv.ActuatorCoupleDict,
             values: gv.ClimateConfigDict,
     ) -> gv.ClimateConfigDict:
-        for direction, key in (
-                ("increase", "linked_actuator_group_increase_name"),
-                ("decrease", "linked_actuator_group_decrease_name"),
+        # Replace each `linked_actuator_group_{direction}` present by its
+        #  `..._name` column, leave the absent ones untouched
+        for payload_key, key in (
+                ("linked_actuator_group_increase", "linked_actuator_group_increase_name"),
+                ("linked_actuator_group_decrease", "linked_actuator_group_decrease_name"),
         ):
-            actuator_group_name: str | None = linked_actuators[direction]
+            actuator_group_name = values.pop(payload_key, gv.MISSING)
+            if actuator_group_name is gv.MISSING:
+                continue
             if actuator_group_name is None:
                 values[key] = None  # ty: ignore[invalid-typed-dict-key]
                 continue
@@ -783,10 +786,8 @@ class EnvironmentParameter(Base, UpsertCRUDMixin):
         linked_measure: str | None = values.pop("linked_measure", None)
         if linked_measure is not None:
             values = await cls._link_measure(session, linked_measure, values)
-        linked_actuators: gv.ActuatorCoupleDict | None = values.pop("linked_actuators", None)
-        if linked_actuators is not None:
-            values = await cls._link_actuator_group(
-                session, lookup_keys["ecosystem_uid"], linked_actuators, values)  # ty: ignore[invalid-argument-type]
+        values = await cls._link_actuator_group(
+            session, lookup_keys["ecosystem_uid"], values)  # ty: ignore[invalid-argument-type]
         await super().create(
             session, values=values, _on_conflict_do=_on_conflict_do, **lookup_keys)
 
@@ -805,10 +806,7 @@ class EnvironmentParameter(Base, UpsertCRUDMixin):
         linked_measure: str | None = values.pop("linked_measure", None)
         if linked_measure is not None:
             values = await cls._link_measure(session, linked_measure, values)
-        linked_actuators: gv.ActuatorCoupleDict | None = values.pop("linked_actuators", None)
-        if linked_actuators is not None:
-            values = await cls._link_actuator_group(
-                session, ecosystem_uid, linked_actuators, values)  # ty: ignore[invalid-argument-type]
+        values = await cls._link_actuator_group(session, ecosystem_uid, values)  # ty: ignore[invalid-argument-type]
         await super().update(
             session, ecosystem_uid=ecosystem_uid, parameter=parameter, values=values)
 
@@ -877,8 +875,8 @@ class WeatherEvent(Base, UpsertCRUDMixin):
     ) -> None:
         if values is None:
             raise ValueError("values cannot be None")
-        # Rename `linked_actuator`
-        actuator_group_name = values.pop("linked_actuator")
+        # Replace `linked_actuator_group` by its `linked_actuator_group_name` column
+        actuator_group_name = values.pop("linked_actuator_group")
         values = await cls._link_actuator_group(
             session, ecosystem_uid=lookup_keys["ecosystem_uid"],  # ty: ignore[invalid-argument-type]
             actuator_group_name=actuator_group_name, values=values)
@@ -896,9 +894,9 @@ class WeatherEvent(Base, UpsertCRUDMixin):
         # Extract ecosystem_uid and parameter
         ecosystem_uid = lookup_keys.pop("ecosystem_uid")
         parameter = lookup_keys.pop("parameter")
-        # Rename `linked_actuator` if present
-        if "linked_actuator" in values:
-            actuator_group_name = values.pop("linked_actuator")
+        # Replace `linked_actuator_group`, if present, by its `linked_actuator_group_name` column
+        actuator_group_name = values.pop("linked_actuator_group", gv.MISSING)
+        if actuator_group_name is not gv.MISSING:
             values = await cls._link_actuator_group(
                 session, ecosystem_uid=ecosystem_uid,  # ty: ignore[invalid-argument-type]
                 actuator_group_name=actuator_group_name, values=values)

@@ -104,10 +104,8 @@ climate: gv.ClimateConfigDict = {
     "night": 21,
     "hysteresis": 5,
     "alarm": None,
-    "linked_actuators": gv.ActuatorCoupleDict(**{
-        "increase": "heater",
-        "decrease": "cooler",
-    }),
+    "linked_actuator_group_decrease": "cooler",
+    "linked_actuator_group_increase": "heater",
     "linked_measure": "temperature"
 }
 
@@ -120,7 +118,7 @@ weather: gv.WeatherConfigDict = {
     "pattern": "0 8 * * *",
     "duration": 0.5,
     "level": 100,
-    "linked_actuator": "rainer",
+    "linked_actuator_group": "rainer",
 }
 
 

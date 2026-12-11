@@ -560,9 +560,9 @@ class TestInitializationDataExchange(EcosystemAware):
             assert environment_parameter.night == input_data.night
             assert environment_parameter.hysteresis == input_data.hysteresis
             assert environment_parameter.linked_actuator_group_increase.name == \
-                   input_data.linked_actuators.increase
+                   input_data.linked_actuator_group_increase
             assert environment_parameter.linked_actuator_group_decrease.name == \
-                   input_data.linked_actuators.decrease
+                   input_data.linked_actuator_group_decrease
             assert environment_parameter.linked_measure.name == \
                    input_data.linked_measure
 
@@ -591,7 +591,10 @@ class TestInitializationDataExchange(EcosystemAware):
                 **lookup_keys)
             await EnvironmentParameter.update(
                 session,
-                values={"linked_actuators": {"increase": "heat_mat", "decrease": None}},
+                values={
+                    "linked_actuator_group_decrease": None,
+                    "linked_actuator_group_increase": "heat_mat",
+                },
                 **lookup_keys,
             )
 
@@ -642,7 +645,7 @@ class TestInitializationDataExchange(EcosystemAware):
             assert weather.pattern == input_data.pattern
             assert weather.duration == input_data.duration
             assert weather.level == input_data.level
-            assert weather.linked_actuator_group.name == input_data.linked_actuator
+            assert weather.linked_actuator_group.name == input_data.linked_actuator_group
 
         # Test the behavior when receiving weather data with existing ecosystem uid and parameter
         await events_handler.on_weather(g_data.engine_sid, [g_data.weather_payload])

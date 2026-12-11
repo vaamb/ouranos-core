@@ -219,7 +219,7 @@ class WeatherEventUpdatePayload(BaseModel):
     pattern: str | MISSING = MISSING
     duration: Annotated[float, Field(gt=0.0)] | MISSING = MISSING
     level: Annotated[float, Field(ge=0.0, le=100.0)] | MISSING = MISSING
-    linked_actuator: str | None | MISSING = MISSING
+    linked_actuator_group: str | None | MISSING = MISSING
 
 
 WeatherEventInfo: Any = sqlalchemy_to_pydantic(
@@ -231,7 +231,7 @@ WeatherEventInfo: Any = sqlalchemy_to_pydantic(
     ],
     extra_fields={
         "uid": (str, Field(validation_alias="ecosystem_uid")),
-        "linked_actuator": (
+        "linked_actuator_group": (
             Optional[str], Field(validation_alias="linked_actuator_group_name")),
     },
 )
