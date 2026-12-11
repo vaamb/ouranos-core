@@ -90,6 +90,27 @@ class TestEnvironmentParameterEcosystem(ClimateAware, UsersAware):
         assert dispatched["data"]["kwargs"]["parameter"] == payload["parameter"]
         assert dispatched["data"]["kwargs"]["day"] == payload["day"]
 
+    def test_create_default_actuator_groups(
+            self,
+            client_operator: TestClient,
+            mock_dispatcher: MockAsyncDispatcher,
+    ):
+        # Gaia must receive the `<DEFAULT>` token, `None` would unlink the groups
+        payload = g_data.climate.copy()
+        payload["parameter"] = "humidity"
+        del payload["linked_actuator_group_decrease"]
+        del payload["linked_actuator_group_increase"]
+
+        response = client_operator.post(
+            f"/api/gaia/ecosystem/u/{g_data.ecosystem_uid}/environment_parameter/u",
+            json=payload,
+        )
+        assert response.status_code == 202
+
+        kwargs = mock_dispatcher.emit_store[0]["data"]["kwargs"]
+        assert kwargs["linked_actuator_group_decrease"] == gv.DEFAULT_TOKEN
+        assert kwargs["linked_actuator_group_increase"] == gv.DEFAULT_TOKEN
+
 
 class TestEnvironmentParameterUnique(ClimateAware, UsersAware):
     def test_get_unique(self, client: TestClient):

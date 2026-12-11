@@ -78,8 +78,7 @@ class TestWeatherEventEcosystem(ClimateAware, UsersAware):
 
         response = client_operator.post(
             f"/api/gaia/ecosystem/u/{g_data.ecosystem_uid}/weather_event/u",
-            json=payload,
-        )
+            json=payload)
         assert response.status_code == 202
 
         dispatched = mock_dispatcher.emit_store[0]
@@ -94,6 +93,25 @@ class TestWeatherEventEcosystem(ClimateAware, UsersAware):
         assert data["kwargs"]["duration"] == payload["duration"]
         assert data["kwargs"]["level"] == payload["level"]
         assert data["kwargs"]["linked_actuator_group"] == payload["linked_actuator_group"]
+
+    def test_create_default_actuator_group(
+            self,
+            client_operator: TestClient,
+            mock_dispatcher: MockAsyncDispatcher,
+    ):
+        # Gaia must receive the `<DEFAULT>` token, `None` would unlink the group
+        payload = g_data.weather.copy()
+        payload["parameter"] = "rain"
+        del payload["linked_actuator_group"]
+
+        response = client_operator.post(
+            f"/api/gaia/ecosystem/u/{g_data.ecosystem_uid}/weather_event/u",
+            json=payload,
+        )
+        assert response.status_code == 202
+
+        kwargs = mock_dispatcher.emit_store[0]["data"]["kwargs"]
+        assert kwargs["linked_actuator_group"] == gv.DEFAULT_TOKEN
 
 
 class TestWeatherEventUnique(ClimateAware, UsersAware):
@@ -152,11 +170,11 @@ class TestWeatherEventUnique(ClimateAware, UsersAware):
         payload = g_data.weather.copy()
         del payload["parameter"]
         payload["duration"] = 42.0
+        payload["linked_actuator_group"] = gv.DEFAULT_TOKEN
 
         response = client_operator.put(
             f"/api/gaia/ecosystem/u/{g_data.ecosystem_uid}/weather_event/u/{parameter}",
-            json=payload,
-        )
+            json=payload)
         assert response.status_code == 202
 
         dispatched = mock_dispatcher.emit_store[0]

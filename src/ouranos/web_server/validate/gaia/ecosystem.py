@@ -161,6 +161,9 @@ class EnvironmentParameterUpdatePayload(BaseModel):
     night: float | MISSING = MISSING
     hysteresis: float | MISSING = MISSING
     alarm: float | None | MISSING = MISSING
+    linked_actuator_group_decrease: gv.DefaultableField | MISSING = MISSING
+    linked_actuator_group_increase: gv.DefaultableField | MISSING = MISSING
+    linked_measure: str | None | MISSING = MISSING
 
 
 _EnvironmentParameterInfo: Any = sqlalchemy_to_pydantic(
@@ -219,7 +222,7 @@ class WeatherEventUpdatePayload(BaseModel):
     pattern: str | MISSING = MISSING
     duration: Annotated[float, Field(gt=0.0)] | MISSING = MISSING
     level: Annotated[float, Field(ge=0.0, le=100.0)] | MISSING = MISSING
-    linked_actuator_group: str | None | MISSING = MISSING
+    linked_actuator_group: gv.DefaultableField | MISSING = MISSING
 
 
 WeatherEventInfo: Any = sqlalchemy_to_pydantic(
