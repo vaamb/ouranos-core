@@ -78,7 +78,8 @@ class TestWeatherEventEcosystem(ClimateAware, UsersAware):
 
         response = client_operator.post(
             f"/api/gaia/ecosystem/u/{g_data.ecosystem_uid}/weather_event/u",
-            json=payload)
+            json=payload,
+        )
         assert response.status_code == 202
 
         dispatched = mock_dispatcher.emit_store[0]
@@ -174,7 +175,8 @@ class TestWeatherEventUnique(ClimateAware, UsersAware):
 
         response = client_operator.put(
             f"/api/gaia/ecosystem/u/{g_data.ecosystem_uid}/weather_event/u/{parameter}",
-            json=payload)
+            json=payload,
+        )
         assert response.status_code == 202
 
         dispatched = mock_dispatcher.emit_store[0]
