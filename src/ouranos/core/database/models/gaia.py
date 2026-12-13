@@ -763,12 +763,10 @@ class EnvironmentParameter(Base, UpsertCRUDMixin):
             actuator_group_name = values.pop(payload_key, gv.MISSING)
             if actuator_group_name is gv.MISSING:
                 continue
-            if actuator_group_name is None:
-                values[key] = None  # ty: ignore[invalid-typed-dict-key]
-                continue
-            await HardwareGroup.create(
-                session, ecosystem_uid=ecosystem_uid, name=actuator_group_name,
-                _on_conflict_do="nothing")
+            if actuator_group_name is not None:
+                await HardwareGroup.create(
+                    session, ecosystem_uid=ecosystem_uid, name=actuator_group_name,
+                    _on_conflict_do="nothing")
             values[key] = actuator_group_name  # ty: ignore[invalid-typed-dict-key]
         return values
 
@@ -857,13 +855,11 @@ class WeatherEvent(Base, UpsertCRUDMixin):
         linked_actuator_group = values.pop("linked_actuator_group", gv.MISSING)
         if linked_actuator_group is gv.MISSING:
             return values
-        if linked_actuator_group is None:
-            values["linked_actuator_group_name"] = None  # ty: ignore[invalid-typed-dict-key]
-        else:
+        if linked_actuator_group is not None:
             await HardwareGroup.create(
                 session, ecosystem_uid=ecosystem_uid, name=linked_actuator_group,
                 _on_conflict_do="nothing")
-            values["linked_actuator_group_name"] = linked_actuator_group  # ty: ignore[invalid-typed-dict-key]
+        values["linked_actuator_group_name"] = linked_actuator_group  # ty: ignore[invalid-typed-dict-key]
         return values
 
     @classmethod
