@@ -6,7 +6,7 @@ from pathlib import Path
 from anyio import Path as ioPath
 from pydantic import Field, field_validator
 
-from gaia_validators import MissingValue, missing
+from gaia_validators import MISSING
 
 from ouranos.core.database.models.app import ModificationType, WikiTag
 from ouranos.core.validate.base import BaseModel
@@ -24,8 +24,8 @@ class WikiTagCreationPayload(BaseModel):
 
 
 class WikiTagUpdatePayload(BaseModel):
-    name: str | MissingValue = missing
-    description: str | MissingValue = missing
+    name: str | MISSING = MISSING
+    description: str | MISSING = MISSING
 
 
 class WikiTopicInfo(BaseModel):
@@ -60,9 +60,9 @@ class WikiTopicCreationPayload(BaseModel):
 
 
 class WikiTopicUpdatePayload(BaseModel):
-    name: str | MissingValue = missing
-    description: str | MissingValue = missing
-    tags: list[str] | MissingValue = Field(missing, serialization_alias="tags_name")
+    name: str | MISSING = MISSING
+    description: str | MISSING = MISSING
+    tags: list[str] | MISSING = Field(MISSING, serialization_alias="tags_name")
 
 
 class WikiTopicTemplatePayload(BaseModel):
@@ -108,9 +108,9 @@ class WikiArticleCreationPayload(BaseModel):
 class WikiArticleUpdatePayload(BaseModel):
     # topic is provided by the route
     # name is provided by the route
-    content: str | MissingValue = missing
-    description: str | MissingValue = missing
-    tags: list[str] | MissingValue = Field(missing, serialization_alias="tags_name")
+    content: str | MISSING = MISSING
+    description: str | MISSING = MISSING
+    tags: list[str] | MISSING = Field(MISSING, serialization_alias="tags_name")
     # author_id is provided by the route
 
 

@@ -105,7 +105,8 @@ async def create_ecosystem_environment_parameter(
         session: Annotated[AsyncSession, Depends(get_session)],
 ):
     ecosystem = await ecosystem_or_abort(session, ecosystem_uid)
-    environment_parameter_dict = payload.model_dump()
+    # Need `mode="json"` to serialize "gv.DEFAULT" to a str
+    environment_parameter_dict = payload.model_dump(mode="json")
     parameter = environment_parameter_dict["parameter"]
     try:
         await emit_crud_event(
@@ -160,7 +161,8 @@ async def update_ecosystem_environment_parameter(
 ):
     ecosystem = await ecosystem_or_abort(session, ecosystem_uid)
     await environment_parameter_or_abort(session, ecosystem.uid, parameter)
-    environment_parameter_dict = payload.model_dump(exclude_defaults=True)
+    # Need `mode="json"` to serialize "gv.DEFAULT" to a str
+    environment_parameter_dict = payload.model_dump(exclude_defaults=True, mode="json")
     environment_parameter_dict["parameter"] = parameter
     try:
         await emit_crud_event(

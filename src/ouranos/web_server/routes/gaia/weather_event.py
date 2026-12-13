@@ -105,7 +105,8 @@ async def create_ecosystem_weather_event(
         session: Annotated[AsyncSession, Depends(get_session)],
 ):
     ecosystem = await ecosystem_or_abort(session, ecosystem_uid)
-    weather_event_dict = payload.model_dump()
+    # Need `mode="json"` to serialize "gv.DEFAULT" to a str
+    weather_event_dict = payload.model_dump(mode="json")
     parameter = weather_event_dict["parameter"]
     try:
         await emit_crud_event(
@@ -160,7 +161,8 @@ async def update_ecosystem_weather_event(
 ):
     ecosystem = await ecosystem_or_abort(session, ecosystem_uid)
     await weather_event_or_abort(session, ecosystem.uid, parameter)
-    weather_event_dict = payload.model_dump(exclude_defaults=True)
+    # Need `mode="json"` to serialize "gv.DEFAULT" to a str
+    weather_event_dict = payload.model_dump(exclude_defaults=True, mode="json")
     weather_event_dict["parameter"] = parameter
     try:
         await emit_crud_event(

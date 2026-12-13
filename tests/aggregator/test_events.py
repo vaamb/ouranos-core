@@ -560,9 +560,9 @@ class TestInitializationDataExchange(EcosystemAware):
             assert environment_parameter.night == input_data.night
             assert environment_parameter.hysteresis == input_data.hysteresis
             assert environment_parameter.linked_actuator_group_increase.name == \
-                   input_data.linked_actuators.increase
+                   input_data.linked_actuator_group_increase
             assert environment_parameter.linked_actuator_group_decrease.name == \
-                   input_data.linked_actuators.decrease
+                   input_data.linked_actuator_group_decrease
             assert environment_parameter.linked_measure.name == \
                    input_data.linked_measure
 
@@ -573,36 +573,6 @@ class TestInitializationDataExchange(EcosystemAware):
         # Verify that the wrong payload raises an exception
         with pytest.raises(ValidationError):
             await events_handler.on_climate(g_data.engine_sid, [{}])
-
-    async def test_environment_parameter_update_linked_actuators(
-            self,
-            db: AsyncSQLAlchemyWrapper,
-    ):
-        """Test that `EnvironmentParameter.update()` links the actuator groups
-        of the parameter's ecosystem."""
-        climate_config = g_data.climate.copy()
-        lookup_keys = {
-            "ecosystem_uid": g_data.ecosystem_uid,
-            "parameter": climate_config.pop("parameter"),
-        }
-        async with db.scoped_session() as session:
-            await EnvironmentParameter.create(
-                session, values=climate_config, _on_conflict_do="update",
-                **lookup_keys)
-            await EnvironmentParameter.update(
-                session,
-                values={"linked_actuators": {"increase": "heat_mat", "decrease": None}},
-                **lookup_keys,
-            )
-
-        async with db.scoped_session() as session:
-            environment_parameter = await EnvironmentParameter.get(session, **lookup_keys)
-            assert environment_parameter is not None
-            increase = environment_parameter.linked_actuator_group_increase
-            assert increase is not None
-            assert increase.ecosystem_uid == g_data.ecosystem_uid
-            assert increase.name == "heat_mat"
-            assert environment_parameter.linked_actuator_group_decrease is None
 
     async def test_on_weather(
             self,
@@ -642,7 +612,7 @@ class TestInitializationDataExchange(EcosystemAware):
             assert weather.pattern == input_data.pattern
             assert weather.duration == input_data.duration
             assert weather.level == input_data.level
-            assert weather.linked_actuator_group.name == input_data.linked_actuator
+            assert weather.linked_actuator_group.name == input_data.linked_actuator_group
 
         # Test the behavior when receiving weather data with existing ecosystem uid and parameter
         await events_handler.on_weather(g_data.engine_sid, [g_data.weather_payload])

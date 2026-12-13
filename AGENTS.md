@@ -95,8 +95,8 @@ Shared data types come from the companion package **`gaia_validators`**
 
 - Stack handler decorators in this order: `@registration_required` →
   `@validate_payload(Model)` → `@dispatch_to_application`.
-- Use `gv.empty` as the missing-argument sentinel and test it with
-  `is not gv.empty`.
+- Use `gv.EMPTY` as the missing-argument sentinel and test it with
+  `is not gv.EMPTY`.
 - Access dispatcher properties only after startup; they raise `RuntimeError`
   before.
 - Trust connected Gaia instances: the broker's credentials are the trust
