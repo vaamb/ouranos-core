@@ -1,0 +1,15 @@
+{
+  "data": [
+    {
+      "data": {
+        "engine_uid": "engine_uid",
+        "name": "Testing ecosystem",
+        "status": false,
+        "uid": "Rfrg5Kiv"
+      },
+      "uid": "Rfrg5Kiv"
+    }
+  ],
+  "event": "base_info",
+  "gaia_contract": 2
+}

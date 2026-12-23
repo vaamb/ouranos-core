@@ -1,0 +1,18 @@
+{
+  "data": [
+    {
+      "data": {
+        "duration": 1,
+        "frequency": 0,
+        "intensity": 0.0,
+        "time_window": {
+          "beginning": null,
+          "end": null
+        }
+      },
+      "uid": "Rfrg5Kiv"
+    }
+  ],
+  "event": "chaos_parameters",
+  "gaia_contract": 2
+}

@@ -1,0 +1,47 @@
+{
+  "data": [
+    {
+      "data": [
+        [
+          126,
+          "fogger",
+          false,
+          "automatic",
+          false,
+          0.0,
+          "2000-01-01T00:00:00+00:00"
+        ],
+        [
+          126,
+          "heater",
+          false,
+          "automatic",
+          false,
+          0.0,
+          "2000-01-01T00:00:00+00:00"
+        ],
+        [
+          126,
+          "light",
+          false,
+          "automatic",
+          false,
+          0.0,
+          "2000-01-01T00:00:00+00:00"
+        ],
+        [
+          126,
+          "rainer",
+          false,
+          "automatic",
+          false,
+          0.0,
+          "2000-01-01T00:00:00+00:00"
+        ]
+      ],
+      "uid": "Rfrg5Kiv"
+    }
+  ],
+  "event": "actuators_data",
+  "gaia_contract": 2
+}

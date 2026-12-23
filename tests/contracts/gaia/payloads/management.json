@@ -1,0 +1,21 @@
+{
+  "data": [
+    {
+      "data": {
+        "alarms": false,
+        "camera": false,
+        "climate": false,
+        "database": false,
+        "health": false,
+        "light": false,
+        "pictures": false,
+        "sensors": false,
+        "watering": false,
+        "weather": false
+      },
+      "uid": "Rfrg5Kiv"
+    }
+  ],
+  "event": "management",
+  "gaia_contract": 2
+}

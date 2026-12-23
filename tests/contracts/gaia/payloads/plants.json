@@ -1,0 +1,20 @@
+{
+  "data": [
+    {
+      "data": [
+        {
+          "hardware": [
+            "tKstp8EYJx27eQuK"
+          ],
+          "name": "plant",
+          "sowing_date": null,
+          "species": "plant",
+          "uid": "bQE9vYe46B0maQ91"
+        }
+      ],
+      "uid": "Rfrg5Kiv"
+    }
+  ],
+  "event": "plants",
+  "gaia_contract": 2
+}
