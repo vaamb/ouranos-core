@@ -173,7 +173,7 @@ _EnvironmentParameterInfo: Any = sqlalchemy_to_pydantic(
         "ecosystem_uid",
         "linked_actuator_group_decrease_name",
         "linked_actuator_group_increase_name",
-        "linked_measure_id",
+        "linked_measure_name",
     ],
     extra_fields={
         "uid": (str, Field(validation_alias="ecosystem_uid")),
