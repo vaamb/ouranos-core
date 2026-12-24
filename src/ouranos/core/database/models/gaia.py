@@ -714,7 +714,7 @@ class EnvironmentParameter(Base, UpsertCRUDMixin):
     alarm: Mapped[Optional[float]] = mapped_column(sa.Float(precision=2), default=None)
     linked_actuator_group_increase_name: Mapped[Optional[str]] = mapped_column(sa.String(length=32))
     linked_actuator_group_decrease_name: Mapped[Optional[str]] = mapped_column(sa.String(length=32))
-    linked_measure_id: Mapped[Optional[int]] = mapped_column(sa.ForeignKey("measures.id"))
+    linked_measure_name: Mapped[Optional[str]] = mapped_column(sa.String(length=32), sa.ForeignKey("measures.name"))
 
     # relationships
     ecosystem: Mapped[Ecosystem] = relationship(
@@ -739,11 +739,18 @@ class EnvironmentParameter(Base, UpsertCRUDMixin):
             cls,
             session: AsyncSession,
             /,
-            linked_measure: str,
             values: gv.ClimateConfigDict,
     ) -> gv.ClimateConfigDict:
-        measure = await Measure.get_or_create(session, name=linked_measure)
-        values["linked_measure_id"] = measure.id  # ty: ignore[invalid-typed-dict-key]
+        linked_measure_name: gv.DefaultableField | gv.MISSING = \
+            values.pop("linked_measure", gv.MISSING)
+        if linked_measure_name is gv.MISSING:
+            return values
+        # Gaia injects a value instead of `gv.DEFAULT`
+        assert not isinstance(linked_measure_name, gv.DefaultValue)
+        if linked_measure_name is not None:
+            await Measure.create(
+                session, name=linked_measure_name, _on_conflict_do="nothing")
+        values["linked_measure_name"] = linked_measure_name  # ty: ignore[invalid-typed-dict-key]
         return values
 
     @classmethod
@@ -781,9 +788,7 @@ class EnvironmentParameter(Base, UpsertCRUDMixin):
     ) -> None:
         if values is None:
             raise ValueError("values cannot be None")
-        linked_measure: str | None = values.pop("linked_measure", None)
-        if linked_measure is not None:
-            values = await cls._link_measure(session, linked_measure, values)
+        values = await cls._link_measure(session, values)
         values = await cls._link_actuator_group(
             session, lookup_keys["ecosystem_uid"], values)  # ty: ignore[invalid-argument-type]
         await super().create(
@@ -801,9 +806,7 @@ class EnvironmentParameter(Base, UpsertCRUDMixin):
         ecosystem_uid = lookup_keys.pop("ecosystem_uid")
         parameter = lookup_keys.pop("parameter")
         # Link measure and actuators
-        linked_measure: str | None = values.pop("linked_measure", None)
-        if linked_measure is not None:
-            values = await cls._link_measure(session, linked_measure, values)
+        values = await cls._link_measure(session, values)
         values = await cls._link_actuator_group(session, ecosystem_uid, values)  # ty: ignore[invalid-argument-type]
         await super().update(
             session, ecosystem_uid=ecosystem_uid, parameter=parameter, values=values)
