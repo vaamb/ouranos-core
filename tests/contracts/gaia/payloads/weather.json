@@ -1,0 +1,18 @@
+{
+  "data": [
+    {
+      "data": [
+        {
+          "duration": 30.0,
+          "level": 100.0,
+          "linked_actuator_group": "rainer",
+          "parameter": "rain",
+          "pattern": "0 * * * *"
+        }
+      ],
+      "uid": "Rfrg5Kiv"
+    }
+  ],
+  "event": "weather",
+  "gaia_contract": 2
+}

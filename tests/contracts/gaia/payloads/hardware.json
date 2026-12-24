@@ -1,0 +1,85 @@
+{
+  "data": [
+    {
+      "data": [
+        {
+          "active": true,
+          "address": "GPIO_19",
+          "groups": [
+            "sensor"
+          ],
+          "level": "environment",
+          "measures": [
+            {
+              "name": "temperature",
+              "unit": null
+            },
+            {
+              "name": "humidity",
+              "unit": null
+            },
+            {
+              "name": "absolute_humidity",
+              "unit": null
+            }
+          ],
+          "model": "DHT22",
+          "multiplexer_model": null,
+          "name": "VirtualGPIOSensor",
+          "plants": [],
+          "type": 1,
+          "uid": "tKstp8EYJx27eQuK"
+        },
+        {
+          "active": true,
+          "address": "GPIO_13",
+          "groups": [
+            "light"
+          ],
+          "level": "environment",
+          "measures": [],
+          "model": "virtualgpioDimmable",
+          "multiplexer_model": null,
+          "name": "VirtualLight",
+          "plants": [],
+          "type": 2,
+          "uid": "cpgCZFJGGYlIXlLL"
+        },
+        {
+          "active": true,
+          "address": "GPIO_12",
+          "groups": [
+            "heater"
+          ],
+          "level": "environment",
+          "measures": [],
+          "model": "virtualgpioDimmable",
+          "multiplexer_model": null,
+          "name": "VirtualHeater",
+          "plants": [],
+          "type": 4,
+          "uid": "A0oZpCJ50D0ajfJs"
+        },
+        {
+          "active": true,
+          "address": "GPIO_20",
+          "groups": [
+            "fogger",
+            "rainer"
+          ],
+          "level": "environment",
+          "measures": [],
+          "model": "virtualgpioSwitch",
+          "multiplexer_model": null,
+          "name": "VirtualHumidifier",
+          "plants": [],
+          "type": 16,
+          "uid": "QsyOTQEyAgmGDvTk"
+        }
+      ],
+      "uid": "Rfrg5Kiv"
+    }
+  ],
+  "event": "hardware",
+  "gaia_contract": 2
+}

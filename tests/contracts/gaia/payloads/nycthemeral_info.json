@@ -1,0 +1,20 @@
+{
+  "data": [
+    {
+      "data": {
+        "day": "08:00:00",
+        "evening_end": "20:00:00",
+        "evening_start": "14:00:00",
+        "lighting": 0,
+        "morning_end": "13:59:59.999000",
+        "morning_start": "08:00:00",
+        "night": "20:00:00",
+        "span": 0,
+        "target": null
+      },
+      "uid": "Rfrg5Kiv"
+    }
+  ],
+  "event": "nycthemeral_info",
+  "gaia_contract": 2
+}
