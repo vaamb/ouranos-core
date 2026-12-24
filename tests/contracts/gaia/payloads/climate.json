@@ -1,0 +1,41 @@
+{
+  "data": [
+    {
+      "data": [
+        {
+          "alarm": null,
+          "day": 42.0,
+          "hysteresis": 2.0,
+          "linked_actuator_group_decrease": "cooler",
+          "linked_actuator_group_increase": "heater",
+          "linked_measure": "temperature",
+          "night": 21.0,
+          "parameter": "temperature"
+        },
+        {
+          "alarm": null,
+          "day": 45.0,
+          "hysteresis": 5.0,
+          "linked_actuator_group_decrease": "dehumidifier",
+          "linked_actuator_group_increase": "fogger",
+          "linked_measure": "absolute_humidity",
+          "night": 40.0,
+          "parameter": "humidity"
+        },
+        {
+          "alarm": null,
+          "day": 75.0,
+          "hysteresis": 2.0,
+          "linked_actuator_group_decrease": null,
+          "linked_actuator_group_increase": "fan",
+          "linked_measure": "wind",
+          "night": 15.0,
+          "parameter": "wind"
+        }
+      ],
+      "uid": "Rfrg5Kiv"
+    }
+  ],
+  "event": "climate",
+  "gaia_contract": 2
+}
