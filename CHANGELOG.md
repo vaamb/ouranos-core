@@ -31,6 +31,12 @@
 - The climate update route now accepts the actuator groups and the linked measure, and an
   update only changes the actuator group directions it carries, instead of replacing both
   (#529)
+- The sensor, actuator and system records have a unique constraint whose index also backs
+  the time-window queries of the historic data routes: ("sensor_uid", "timestamp",
+  "measure"), ("ecosystem_uid", "group", "timestamp") and ("system_uid", "timestamp"). The
+  indexes this makes redundant or that no query uses are dropped, from the archives too,
+  which reduces the size of the database and speeds up inserts (with their migration
+  script, which deletes the duplicated actuator and system records) (#533)
 
 ### Fixed
 - Every actuator group gets its own state and records. They were keyed by hardware type,
@@ -47,6 +53,7 @@
   index on the warnings' "created_by" and the non-nullable association columns (#527)
 - Downgrading below a release drops the tables `fill-db` created for it, and restores the
   former columns and their data (#527)
+- Buffered actuator records sent again by Gaia are no longer logged twice (#533)
 
 ### Development
 - Route tests are regular `test_*.py` modules again, sharing package-scoped app and

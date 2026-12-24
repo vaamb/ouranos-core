@@ -68,6 +68,15 @@ class BaseSystemData(Base):
 class SystemDataRecord(BaseSystemData, UpsertCRUDMixin):
     __tablename__ = "system_records"
     __bind_key__ = "system"
+    __table_args__ = (
+        sa.UniqueConstraint(
+            "system_uid", "timestamp",
+            name="uq_system_records_system_uid",
+        ),
+    )
+
+    # Indexed for the archiver
+    timestamp: Mapped[datetime] = mapped_column(UtcDateTime, default=func.current_timestamp(), index=True)
 
     @classmethod
     @cached(caches.cache_systems_history, key_hasher=hash_get)
@@ -103,7 +112,7 @@ class SystemDataCache(BaseSystemData, CacheMixin):
     __table_args__ = (
         UniqueConstraint(
             "system_uid",
-            name="_no_repost_constraint"
+            name="uq_system_temp_system_uid"
         ),
     )
 

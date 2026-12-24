@@ -20,16 +20,16 @@ class ActuatorRecordArchive(BaseActuatorRecord):
     # `hardware_groups` lives in another database. Drop the inherited foreign key
     __table_args__ = ()
 
-    ecosystem_uid: Mapped[str] = mapped_column(sa.String(length=8), index=True)
+    ecosystem_uid: Mapped[str] = mapped_column(sa.String(length=8))
 
 
 class SensorDataRecordArchive(BaseSensorDataRecord):
     __tablename__ = "sensor_records_archive"
     __bind_key__ = "archive"
 
-    measure: Mapped[str] = mapped_column(sa.String(length=32), index=True)
-    ecosystem_uid: Mapped[str] = mapped_column(sa.String(length=8), index=True)
-    sensor_uid: Mapped[str] = mapped_column(sa.String(length=16), index=True)
+    ecosystem_uid: Mapped[str] = mapped_column(sa.String(length=8))
+    sensor_uid: Mapped[str] = mapped_column(sa.String(length=16))
+    measure: Mapped[str] = mapped_column(sa.String(length=32))
 
 
 class GaiaWarningArchive(BaseGaiaWarning):

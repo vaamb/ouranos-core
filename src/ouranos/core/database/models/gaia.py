@@ -960,6 +960,12 @@ _ACTUATOR_TYPES = [
 class Hardware(Base, CachedCRUDMixin, InConfigMixin):
     __tablename__ = "hardware"
     _cache = caches.cache_hardware
+    __table_args__ = (
+        sa.Index(
+            "idx_sensors_type",
+            "type", "level"
+        ),
+    )
 
     uid: Mapped[str] = mapped_column(sa.String(length=16), primary_key=True)
     ecosystem_uid: Mapped[str] = mapped_column(
@@ -1133,9 +1139,6 @@ class Hardware(Base, CachedCRUDMixin, InConfigMixin):
     def get_models_available() -> list[str]:
         # TODO based on gaia / gaia-validators
         return []
-
-
-sa.Index("idx_sensors_type", Hardware.type, Hardware.level)
 
 
 class Sensor(Hardware):
@@ -1506,10 +1509,10 @@ class BaseSensorData(Base):
     __abstract__ = True
 
     id: Mapped[int] = mapped_column(primary_key=True)
-    ecosystem_uid: Mapped[str] = mapped_column(sa.String(length=8), sa.ForeignKey("ecosystems.uid"), index=True)
-    sensor_uid: Mapped[str] = mapped_column(sa.String(length=16), sa.ForeignKey("hardware.uid"), index=True)
+    ecosystem_uid: Mapped[str] = mapped_column(sa.String(length=8), sa.ForeignKey("ecosystems.uid"))
+    sensor_uid: Mapped[str] = mapped_column(sa.String(length=16), sa.ForeignKey("hardware.uid"))
     timestamp: Mapped[datetime] = mapped_column(UtcDateTime)
-    measure: Mapped[str] = mapped_column(sa.String(length=32), sa.ForeignKey("measures.name"), index=True)
+    measure: Mapped[str] = mapped_column(sa.String(length=32), sa.ForeignKey("measures.name"))
     value: Mapped[float] = mapped_column(sa.Float(precision=2))
 
 
@@ -1520,7 +1523,7 @@ class SensorDataCache(BaseSensorData, CacheMixin):
     __table_args__ = (
         UniqueConstraint(
             "ecosystem_uid", "sensor_uid", "measure",
-            name="_no_repost_constraint"
+            name="uq_sensor_temp_ecosystem_uid"
         ),
     )
 
@@ -1556,19 +1559,24 @@ class SensorDataCache(BaseSensorData, CacheMixin):
 
 class BaseSensorDataRecord(BaseSensorData, UpsertCRUDMixin):
     __abstract__ = True
-    _lookup_keys = ["timestamp", "ecosystem_uid", "sensor_uid", "measure"]
-    __table_args__ = (
-        UniqueConstraint(
-            "timestamp", "ecosystem_uid", "sensor_uid", "measure",
-            name="_no_repost_constraint"
-        ),
-    )
 
 
 class SensorDataRecord(BaseSensorDataRecord, CRUDMixin, ArchivableMixin):
     __tablename__ = "sensor_records"
     _archive_table = "sensor_records_archive"
     _archive_column = "timestamp"
+    _lookup_keys = ["sensor_uid", "timestamp", "measure"]
+    # The column order matters: the constraint's index also backs the queries
+    #  filtering on "sensor_uid" and a time window, with or without "measure"
+    __table_args__ = (
+        sa.UniqueConstraint(
+            "sensor_uid", "timestamp", "measure",
+            name="uq_sensor_records_sensor_uid",
+        ),
+    )
+
+    # Indexed for the archiver
+    timestamp: Mapped[datetime] = mapped_column(UtcDateTime, index=True)
 
     # relationships
     ecosystem: Mapped[Ecosystem] = relationship(back_populates="sensor_records")
@@ -1600,9 +1608,6 @@ class SensorDataRecord(BaseSensorDataRecord, CRUDMixin, ArchivableMixin):
         )
         result = await session.execute(stmt)
         return result.all()
-
-
-sa.Index("idx_sensor_records_sensor_uid_timestamp", SensorDataRecord.sensor_uid, SensorDataRecord.timestamp)
 
 
 # ---------------------------------------------------------------------------
@@ -1772,20 +1777,9 @@ class SensorAlarm(Base):
 class BaseActuatorRecord(Base, UpsertCRUDMixin):
     __abstract__ = True
 
-    @declared_attr.directive
-    def __table_args__(cls):
-        return (
-            # Dual foreign key constraint
-            sa.ForeignKeyConstraint(
-                ["ecosystem_uid", "group"],
-                ["hardware_groups.ecosystem_uid", "hardware_groups.name"],
-                name=f"fk_{cls.__tablename__}_hardware_groups",
-            ),
-        )
-
     id: Mapped[int] = mapped_column(primary_key=True)
-    ecosystem_uid: Mapped[str] = mapped_column(sa.String(length=8), sa.ForeignKey("ecosystems.uid"), index=True)
-    group: Mapped[str] = mapped_column(sa.String(length=32), index=True)
+    ecosystem_uid: Mapped[str] = mapped_column(sa.String(length=8), sa.ForeignKey("ecosystems.uid"))
+    group: Mapped[str] = mapped_column(sa.String(length=32))
     timestamp: Mapped[datetime] = mapped_column(UtcDateTime)
     active: Mapped[bool] = mapped_column(default=False)
     mode: Mapped[gv.ActuatorMode] = mapped_column(default=gv.ActuatorMode.automatic)
@@ -1818,6 +1812,21 @@ class ActuatorRecord(BaseActuatorRecord, CRUDMixin, ArchivableMixin):
     __tablename__ = "actuator_records"
     _archive_table = "actuator_records_archive"
     _archive_column = "timestamp"
+    __table_args__ = (
+        sa.UniqueConstraint(
+            "ecosystem_uid", "group", "timestamp",
+            name="uq_actuator_records_ecosystem_uid",
+        ),
+        # Dual foreign key constraint
+        sa.ForeignKeyConstraint(
+            ["ecosystem_uid", "group"],
+            ["hardware_groups.ecosystem_uid", "hardware_groups.name"],
+            name="fk_actuator_records_hardware_groups",
+        ),
+    )
+
+    # Indexed for the archiver
+    timestamp: Mapped[datetime] = mapped_column(UtcDateTime, index=True)
 
     # relationships
     ecosystem: Mapped[Ecosystem] = relationship(back_populates="actuator_records")
