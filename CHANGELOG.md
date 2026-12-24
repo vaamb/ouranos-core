@@ -59,6 +59,10 @@
   and that a climate update linking one direction leaves the other one untouched. The
   `EnvironmentParameter` model tests move from `aggregator/test_events.py` to a new
   `base/test_gaia_models.py` (#529)
+- Snapshots of the payloads Gaia sends when it connects are committed in
+  `tests/contracts/gaia/payloads`, and the tests replay the registration of a new engine
+  with them, up to its acknowledgment. `uv run python -m tests.contracts.gaia.sync_payloads
+  <path-to-gaia>` updates them from a Gaia checkout (#530)
 
 ---
 
