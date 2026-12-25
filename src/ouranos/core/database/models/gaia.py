@@ -9,7 +9,7 @@ import sqlalchemy as sa
 from sqlalchemy import (
     delete, insert, Select, select, Row, UniqueConstraint, update, UnaryExpression)
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy.orm import declared_attr, Mapped, mapped_column, relationship
+from sqlalchemy.orm import Mapped, mapped_column, relationship
 from sqlalchemy.sql import func
 from sqlalchemy.sql.functions import max as sa_max
 
