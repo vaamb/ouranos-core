@@ -22,8 +22,8 @@ from ouranos import current_app, json
 from ouranos.aggregator.events import GaiaEvents
 from ouranos.aggregator.sky_watcher import SkyWatcher
 from ouranos.core.database.models.gaia import (
-    ActuatorRecord, ActuatorState, Chaos, CrudRequest, Ecosystem, Engine,
-    EnvironmentParameter, Hardware, NycthemeralCycle, Place, Plant, SensorAlarm,
+    ActuatorRecord, ActuatorState, Chaos, ClimateParameter, CrudRequest,
+    Ecosystem, Engine, Hardware, NycthemeralCycle, Place, Plant, SensorAlarm,
     SensorDataCache, SensorDataRecord, WeatherEvent)
 from ouranos.core.exceptions import NotRegisteredError
 from ouranos.core.utils import create_time_window
@@ -553,17 +553,17 @@ class TestInitializationDataExchange(EcosystemAware):
         # Verify that the data has been logged
         async with db.scoped_session() as session:
             input_data = gv.ClimateConfig(**g_data.climate)
-            environment_parameter = await EnvironmentParameter.get(
+            climate_parameter = await ClimateParameter.get(
                 session, ecosystem_uid=g_data.ecosystem_uid, parameter=g_data.climate["parameter"])
-            assert environment_parameter is not None
-            assert environment_parameter.day == input_data.day
-            assert environment_parameter.night == input_data.night
-            assert environment_parameter.hysteresis == input_data.hysteresis
-            assert environment_parameter.linked_actuator_group_increase.name == \
+            assert climate_parameter is not None
+            assert climate_parameter.day == input_data.day
+            assert climate_parameter.night == input_data.night
+            assert climate_parameter.hysteresis == input_data.hysteresis
+            assert climate_parameter.linked_actuator_group_increase.name == \
                    input_data.linked_actuator_group_increase
-            assert environment_parameter.linked_actuator_group_decrease.name == \
+            assert climate_parameter.linked_actuator_group_decrease.name == \
                    input_data.linked_actuator_group_decrease
-            assert environment_parameter.linked_measure.name == \
+            assert climate_parameter.linked_measure.name == \
                    input_data.linked_measure
 
         # Test the behavior when receiving climate data with existing ecosystem uid and parameter

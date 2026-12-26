@@ -26,8 +26,8 @@ from ouranos.core.config.consts import TOKEN_SUBS
 from ouranos.core.database.models.abc import UpsertCRUDMixin
 from ouranos.core.database.models.app import ServiceName
 from ouranos.core.database.models.gaia import (
-    ActuatorRecord, ActuatorState, CameraPicture, Chaos, CrudRequest, Ecosystem,
-    Engine, EnvironmentParameter, Hardware, NycthemeralCycle,
+    ActuatorRecord, ActuatorState, CameraPicture, Chaos, ClimateParameter, CrudRequest,
+    Ecosystem, Engine, Hardware, NycthemeralCycle,
     Place, Plant, SensorAlarm, SensorDataRecord, SensorDataCache, WeatherEvent)
 from ouranos.core.exceptions import NotRegisteredError
 from ouranos.core.utils import format_error, humanize_list, Tokenizer, validate_uid
@@ -443,7 +443,7 @@ class GaiaEvents(AsyncEventHandler):
             engine_uid: str
     ) -> None:
         self.logger.debug(
-            f"Received 'environmental_parameters' from engine: {engine_uid}")
+            f"Received 'chaos_parameters' from engine: {engine_uid}")
         async with self.session(sid) as session:
             session["init_data"].discard("chaos_parameters")
         ecosystems_to_log: list[str] = []
@@ -511,7 +511,7 @@ class GaiaEvents(AsyncEventHandler):
             f"Received 'climate' from engine: {engine_uid}")
         async with self.session(sid) as session:
             session["init_data"].discard("climate")
-        await self._sync_environment(data, EnvironmentParameter, "climate")
+        await self._sync_environment(data, ClimateParameter, "climate")
 
     @registration_required
     @validate_payload(RootModel[list[gv.WeatherConfigPayload]])
@@ -530,7 +530,7 @@ class GaiaEvents(AsyncEventHandler):
     async def _sync_environment(
             self,
             data: list[gv.ClimateConfigPayloadDict] | list[gv.WeatherConfigPayloadDict],
-            db_model: type[EnvironmentParameter] | type[WeatherEvent],
+            db_model: type[ClimateParameter] | type[WeatherEvent],
             parameter_name: str,
     ) -> None:
         ecosystems_to_log: list[str] = []

@@ -9,7 +9,7 @@ import gaia_validators as gv
 from gaia_validators import MISSING, safe_enum_from_name
 
 from ouranos.core.database.models.gaia import (
-    ActuatorState, Ecosystem, EnvironmentParameter, HardwareGroup, Measure,
+    ActuatorState, ClimateParameter, Ecosystem, HardwareGroup, Measure,
     WeatherEvent)
 from ouranos.core.validate.base import BaseModel
 from ouranos.core.validate.utils import sqlalchemy_to_pydantic
@@ -148,15 +148,15 @@ class NycthemeralCycleUpdatePayload(BaseModel):
 
 
 # ---------------------------------------------------------------------------
-#   Ecosystem environment parameter
+#   Ecosystem climate parameter
 # ---------------------------------------------------------------------------
-class EnvironmentParameterCreationPayload(gv.ClimateConfig):
+class ClimateParameterCreationPayload(gv.ClimateConfig):
     model_config = ConfigDict(
         extra="ignore",
     )
 
 
-class EnvironmentParameterUpdatePayload(BaseModel):
+class ClimateParameterUpdatePayload(BaseModel):
     day: float | MISSING = MISSING
     night: float | MISSING = MISSING
     hysteresis: float | MISSING = MISSING
@@ -166,8 +166,8 @@ class EnvironmentParameterUpdatePayload(BaseModel):
     linked_measure: str | None | MISSING = MISSING
 
 
-_EnvironmentParameterInfo: Any = sqlalchemy_to_pydantic(
-    EnvironmentParameter,
+_ClimateParameterInfo: Any = sqlalchemy_to_pydantic(
+    ClimateParameter,
     base=BaseModel,
     exclude=[
         "ecosystem_uid",
@@ -186,7 +186,7 @@ _EnvironmentParameterInfo: Any = sqlalchemy_to_pydantic(
 )
 
 
-class EnvironmentParameterInfo(_EnvironmentParameterInfo):
+class ClimateParameterInfo(_ClimateParameterInfo):
     @field_validator(
         "linked_actuator_group_increase", "linked_actuator_group_decrease",
         mode="before"
@@ -203,10 +203,10 @@ class EnvironmentParameterInfo(_EnvironmentParameterInfo):
         return value
 
 
-class EcosystemEnvironmentParametersInfo(BaseModel):
+class EcosystemClimateParametersInfo(BaseModel):
     uid: str
     name: str
-    environment_parameters: list[EnvironmentParameterInfo]
+    climate_parameters: list[ClimateParameterInfo]
 
 
 # ---------------------------------------------------------------------------
