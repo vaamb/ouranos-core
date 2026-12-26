@@ -26,9 +26,9 @@ from ouranos.core.config.consts import TOKEN_SUBS
 from ouranos.core.database.models.abc import UpsertCRUDMixin
 from ouranos.core.database.models.app import ServiceName
 from ouranos.core.database.models.gaia import (
-    ActuatorRecord, ActuatorState, CameraPicture, Chaos, ClimateParameter, CrudRequest,
-    Ecosystem, Engine, Hardware, NycthemeralCycle,
-    Place, Plant, SensorAlarm, SensorDataRecord, SensorDataCache, WeatherEvent)
+    ActuatorRecord, ActuatorState, CameraPicture, Chaos, ClimateParameter,
+    CrudRequest, Ecosystem, Engine, Hardware, NycthemeralCycle, Place, Plant,
+    SensorAlarm, SensorDataRecord, SensorDataCache, WeatherEvent)
 from ouranos.core.exceptions import NotRegisteredError
 from ouranos.core.utils import format_error, humanize_list, Tokenizer, validate_uid
 
