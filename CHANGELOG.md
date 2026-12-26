@@ -2,7 +2,7 @@
 
 ---
 
-## Unreleased
+## 0.13.0 — 2026-12-26
 
 ### Changed
 - **Breaking**: actuators are addressed by actuator group instead of hardware type. The
@@ -17,9 +17,12 @@
   created on connection (#525)
 - `Ecosystem.turn_light()`, `GaiaEvents.turn_light()` and the "turn_light" Socket.IO event
   are deprecated in favour of `turn_actuator()` and the "turn_actuator" route (#525)
-- `gaia-validators` bumped to 0.14.0 (#525, #529)
-- Split the "gaia/ecosystem" routes into `ecosystem`, `environment_parameter`,
-  `weather_event` and `actuator` modules, each with its own OpenAPI tag; paths are
+- `gaia-validators` bumped to 0.15.0 (#521, #525, #529, #530, #535)
+- Climate parameters are stored as plain strings rather than an enum (with its migration
+  script), and the creation routes no longer restrict the climate and weather parameters to
+  a fixed list (#521)
+- Split the "gaia/ecosystem" routes into `ecosystem`, `climate_parameter`, `weather_event`
+  and `actuator` modules, each with its own OpenAPI tag; the split leaves the paths
   unchanged (#526)
 - **Breaking**: the actuator groups of climate parameters and weather events follow
   gaia-validators' new format. Climate's `linked_actuators: {increase, decrease}` is
@@ -31,6 +34,9 @@
 - The climate update route now accepts the actuator groups and the linked measure, and an
   update only changes the actuator group directions it carries, instead of replacing both
   (#529)
+- Climate parameters reference their linked measure by name instead of by id (with its
+  migration script, which drops the existing links: Gaia sends them again on its next
+  connection) (#532)
 - The sensor, actuator and system records have a unique constraint whose index also backs
   the time-window queries of the historic data routes: ("sensor_uid", "timestamp",
   "measure"), ("ecosystem_uid", "group", "timestamp") and ("system_uid", "timestamp"). The
@@ -43,6 +49,10 @@
   `ClimateParameter`, its table keeps its name (#534)
 - The "environmental_parameters" Socket.IO event, which Gaia stopped sending in 0.9.0, is
   deprecated (#534)
+
+### Removed
+- The aggregator's deprecated "light_data" event, superseded by "nycthemeral_info".
+  "health_data" is no longer marked as deprecated (#522)
 
 ### Fixed
 - Climate parameters could not be created, updated nor deleted: the CRUD requests targeted
@@ -66,18 +76,18 @@
 ### Development
 - Route tests are regular `test_*.py` modules again, sharing package-scoped app and
   client fixtures, instead of being imported into a single `test_routes.py` module (#526)
-- Split the "ecosystem" route tests into `test_ecosystem`, `test_environment_parameter`,
+- Split the "ecosystem" route tests into `test_ecosystem`, `test_climate_parameter`,
   `test_weather_event` and `test_actuator`, mirroring the route modules (#526)
 - `ty` bumped to 1.0.0: renamed rules updated in the `ty: ignore` comments, and its new
   diagnostics fixed, mostly with tighter annotations rather than new ignores (#528)
 - Tests that a creation without actuator groups sends `"<DEFAULT>"` to Gaia, not `null`,
   and that a climate update linking one direction leaves the other one untouched. The
-  `EnvironmentParameter` model tests move from `aggregator/test_events.py` to a new
+  `ClimateParameter` model tests move from `aggregator/test_events.py` to a new
   `base/test_gaia_models.py` (#529)
 - Snapshots of the payloads Gaia sends when it connects are committed in
   `tests/contracts/gaia/payloads`, and the tests replay the registration of a new engine
   with them, up to its acknowledgment. `uv run python -m tests.contracts.gaia.sync_payloads
-  <path-to-gaia>` updates them from a Gaia checkout (#530)
+  <path-to-gaia>` updates them from a Gaia checkout (#531)
 
 ---
 
