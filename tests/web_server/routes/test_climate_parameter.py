@@ -10,16 +10,16 @@ from tests.class_fixtures import ClimateAware, UsersAware
 
 
 # ------------------------------------------------------------------------------
-#   Ecosystem environment parameters
+#   Ecosystem climate parameters
 # ------------------------------------------------------------------------------
-class TestEnvironmentParameterEcosystem(ClimateAware, UsersAware):
+class TestClimateParameterEcosystem(ClimateAware, UsersAware):
     def test_get_multiple(self, client: TestClient):
-        response = client.get("/api/gaia/ecosystem/environment_parameter")
+        response = client.get("/api/gaia/ecosystem/climate_parameter")
         assert response.status_code == 200
 
         data = json.loads(response.text)[0]
         assert data["uid"] == g_data.ecosystem_uid
-        parameter_1 = data["environment_parameters"][0]
+        parameter_1 = data["climate_parameters"][0]
         assert parameter_1["parameter"] == g_data.climate["parameter"]
         assert parameter_1["day"] == g_data.climate["day"]
         assert parameter_1["night"] == g_data.climate["night"]
@@ -27,12 +27,12 @@ class TestEnvironmentParameterEcosystem(ClimateAware, UsersAware):
 
     def test_get(self, client: TestClient):
         response = client.get(
-            f"/api/gaia/ecosystem/u/{g_data.ecosystem_uid}/environment_parameter")
+            f"/api/gaia/ecosystem/u/{g_data.ecosystem_uid}/climate_parameter")
         assert response.status_code == 200
 
         data = json.loads(response.text)
         assert data["uid"] == g_data.ecosystem_uid
-        parameter_1 = data["environment_parameters"][0]
+        parameter_1 = data["climate_parameters"][0]
         assert parameter_1["day"] == g_data.climate["day"]
         assert parameter_1["night"] == g_data.climate["night"]
         assert parameter_1["hysteresis"] == g_data.climate["hysteresis"]
@@ -45,24 +45,24 @@ class TestEnvironmentParameterEcosystem(ClimateAware, UsersAware):
 
     def test_get_failure_wrong_ecosystem(self, client: TestClient):
         response = client.get(
-            "/api/gaia/ecosystem/u/wrong_uid/environment_parameter")
+            "/api/gaia/ecosystem/u/wrong_uid/climate_parameter")
         assert response.status_code == 404
 
     def test_create_failure_not_operator(self, client_user: TestClient):
         response = client_user.post(
-            f"/api/gaia/ecosystem/u/{g_data.ecosystem_uid}/environment_parameter/u")
+            f"/api/gaia/ecosystem/u/{g_data.ecosystem_uid}/climate_parameter/u")
         assert response.status_code == 403
 
     def test_create_failure_payload(self, client_operator: TestClient):
         response = client_operator.post(
-            f"/api/gaia/ecosystem/u/{g_data.ecosystem_uid}/environment_parameter/u")
+            f"/api/gaia/ecosystem/u/{g_data.ecosystem_uid}/climate_parameter/u")
         assert response.status_code == 422
 
     def test_create_failure_wrong_ecosystem(self, client_operator: TestClient):
         payload = g_data.climate.copy()
         payload["parameter"] = "humidity"
         response = client_operator.post(
-            "/api/gaia/ecosystem/u/wrong_uid/environment_parameter/u",
+            "/api/gaia/ecosystem/u/wrong_uid/climate_parameter/u",
             json=payload,
         )
         assert response.status_code == 404
@@ -76,7 +76,7 @@ class TestEnvironmentParameterEcosystem(ClimateAware, UsersAware):
         payload["parameter"] = "humidity"
 
         response = client_operator.post(
-            f"/api/gaia/ecosystem/u/{g_data.ecosystem_uid}/environment_parameter/u",
+            f"/api/gaia/ecosystem/u/{g_data.ecosystem_uid}/climate_parameter/u",
             json=payload,
         )
         assert response.status_code == 202
@@ -86,7 +86,7 @@ class TestEnvironmentParameterEcosystem(ClimateAware, UsersAware):
         assert dispatched["data"]["routing"]["engine_uid"] == g_data.engine_uid
         assert dispatched["data"]["routing"]["ecosystem_uid"] == g_data.ecosystem_uid
         assert dispatched["data"]["action"] == gv.CrudAction.create
-        assert dispatched["data"]["target"] == "environment_parameter"
+        assert dispatched["data"]["target"] == "climate_parameter"
         assert dispatched["data"]["kwargs"]["parameter"] == payload["parameter"]
         assert dispatched["data"]["kwargs"]["day"] == payload["day"]
 
@@ -102,7 +102,7 @@ class TestEnvironmentParameterEcosystem(ClimateAware, UsersAware):
         del payload["linked_actuator_group_increase"]
 
         response = client_operator.post(
-            f"/api/gaia/ecosystem/u/{g_data.ecosystem_uid}/environment_parameter/u",
+            f"/api/gaia/ecosystem/u/{g_data.ecosystem_uid}/climate_parameter/u",
             json=payload,
         )
         assert response.status_code == 202
@@ -112,11 +112,11 @@ class TestEnvironmentParameterEcosystem(ClimateAware, UsersAware):
         assert kwargs["linked_actuator_group_increase"] == gv.DEFAULT_TOKEN
 
 
-class TestEnvironmentParameterUnique(ClimateAware, UsersAware):
+class TestClimateParameterUnique(ClimateAware, UsersAware):
     def test_get_unique(self, client: TestClient):
         parameter = g_data.climate["parameter"]
         response = client.get(
-            f"/api/gaia/ecosystem/u/{g_data.ecosystem_uid}/environment_parameter/"
+            f"/api/gaia/ecosystem/u/{g_data.ecosystem_uid}/climate_parameter/"
             f"u/{parameter}"
         )
         assert response.status_code == 200
@@ -129,23 +129,23 @@ class TestEnvironmentParameterUnique(ClimateAware, UsersAware):
 
     def test_get_failure_wrong_ecosystem(self, client: TestClient):
         response = client.get(
-            "/api/gaia/ecosystem/u/wrong_uid/environment_parameter/u/temperature")
+            "/api/gaia/ecosystem/u/wrong_uid/climate_parameter/u/temperature")
         assert response.status_code == 404
 
     def test_get_failure_not_found(self, client: TestClient):
         # 'humidity' is a valid climate parameter but is not seeded
         response = client.get(
-            f"/api/gaia/ecosystem/u/{g_data.ecosystem_uid}/environment_parameter/u/humidity")
+            f"/api/gaia/ecosystem/u/{g_data.ecosystem_uid}/climate_parameter/u/humidity")
         assert response.status_code == 404
 
     def test_update_failure_not_operator(self, client_user: TestClient):
         response = client_user.put(
-            f"/api/gaia/ecosystem/u/{g_data.ecosystem_uid}/environment_parameter/u/temperature")
+            f"/api/gaia/ecosystem/u/{g_data.ecosystem_uid}/climate_parameter/u/temperature")
         assert response.status_code == 403
 
     def test_update_failure_payload(self, client_operator: TestClient):
         response = client_operator.put(
-            f"/api/gaia/ecosystem/u/{g_data.ecosystem_uid}/environment_parameter/u/temperature")
+            f"/api/gaia/ecosystem/u/{g_data.ecosystem_uid}/climate_parameter/u/temperature")
         assert response.status_code == 422
 
     def test_update_failure_not_found(self, client_operator: TestClient):
@@ -154,7 +154,7 @@ class TestEnvironmentParameterUnique(ClimateAware, UsersAware):
         del payload["parameter"]
         payload["day"] = 37.0
         response = client_operator.put(
-            f"/api/gaia/ecosystem/u/{g_data.ecosystem_uid}/environment_parameter/u/humidity",
+            f"/api/gaia/ecosystem/u/{g_data.ecosystem_uid}/climate_parameter/u/humidity",
             json=payload,
         )
         assert response.status_code == 404
@@ -170,7 +170,7 @@ class TestEnvironmentParameterUnique(ClimateAware, UsersAware):
         payload["day"] = 37.0
 
         response = client_operator.put(
-            f"/api/gaia/ecosystem/u/{g_data.ecosystem_uid}/environment_parameter/"
+            f"/api/gaia/ecosystem/u/{g_data.ecosystem_uid}/climate_parameter/"
             f"u/{parameter}",
             json=payload,
         )
@@ -181,19 +181,19 @@ class TestEnvironmentParameterUnique(ClimateAware, UsersAware):
         assert dispatched["data"]["routing"]["engine_uid"] == g_data.engine_uid
         assert dispatched["data"]["routing"]["ecosystem_uid"] == g_data.ecosystem_uid
         assert dispatched["data"]["action"] == gv.CrudAction.update
-        assert dispatched["data"]["target"] == "environment_parameter"
+        assert dispatched["data"]["target"] == "climate_parameter"
         assert dispatched["data"]["kwargs"]["parameter"] == parameter
         assert dispatched["data"]["kwargs"]["day"] == payload["day"]
 
     def test_delete_failure_anon(self, client: TestClient):
         response = client.delete(
-            f"/api/gaia/ecosystem/u/{g_data.ecosystem_uid}/environment_parameter/u/temperature")
+            f"/api/gaia/ecosystem/u/{g_data.ecosystem_uid}/climate_parameter/u/temperature")
         assert response.status_code == 403
 
     def test_delete_failure_not_found(self, client_operator: TestClient):
         # 'humidity' is a valid climate parameter but is not seeded
         response = client_operator.delete(
-            f"/api/gaia/ecosystem/u/{g_data.ecosystem_uid}/environment_parameter/u/humidity")
+            f"/api/gaia/ecosystem/u/{g_data.ecosystem_uid}/climate_parameter/u/humidity")
         assert response.status_code == 404
 
     def test_delete_success(
@@ -203,7 +203,7 @@ class TestEnvironmentParameterUnique(ClimateAware, UsersAware):
     ):
         parameter = "temperature"
         response = client_operator.delete(
-            f"/api/gaia/ecosystem/u/{g_data.ecosystem_uid}/environment_parameter/u/{parameter}")
+            f"/api/gaia/ecosystem/u/{g_data.ecosystem_uid}/climate_parameter/u/{parameter}")
         assert response.status_code == 202
 
         dispatched = mock_dispatcher.emit_store[0]
@@ -211,5 +211,5 @@ class TestEnvironmentParameterUnique(ClimateAware, UsersAware):
         assert dispatched["data"]["routing"]["engine_uid"] == g_data.engine_uid
         assert dispatched["data"]["routing"]["ecosystem_uid"] == g_data.ecosystem_uid
         assert dispatched["data"]["action"] == gv.CrudAction.delete
-        assert dispatched["data"]["target"] == "environment_parameter"
+        assert dispatched["data"]["target"] == "climate_parameter"
         assert dispatched["data"]["kwargs"]["parameter"] == parameter

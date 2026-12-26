@@ -37,8 +37,16 @@
   indexes this makes redundant or that no query uses are dropped, from the archives too,
   which reduces the size of the database and speeds up inserts (with their migration
   script, which deletes the duplicated actuator and system records) (#533)
+- **Breaking**: the "environment_parameter" routes are renamed "climate_parameter", and the
+  `environment_parameters` they return `climate_parameters` (part of `REST_CONTRACT` 3). The
+  environment also covers the weather. The `EnvironmentParameter` model becomes
+  `ClimateParameter`, its table keeps its name (#534)
+- The "environmental_parameters" Socket.IO event, which Gaia stopped sending in 0.9.0, is
+  deprecated (#534)
 
 ### Fixed
+- Climate parameters could not be created, updated nor deleted: the CRUD requests targeted
+  "environment_parameter" while Gaia expects "climate_parameter" (#534)
 - Every actuator group gets its own state and records. They were keyed by hardware type,
   which Gaia sends as "actuator" for every group, so all the groups of an ecosystem
   overwrote the same state (#525)

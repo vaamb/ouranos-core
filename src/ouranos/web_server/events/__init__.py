@@ -279,6 +279,7 @@ class DispatcherEvents(AsyncEventHandler):
         self.dispatcher.logger.debug("Dispatching 'hardware' to clients")
         await self.sio_manager.emit("hardware", data=data, namespace="/")
 
+    @deprecated("Gaia sends 'chaos_parameters', 'nycthemeral_info' and 'climate' instead")
     async def on_environmental_parameters(self, sid, data):
         self.dispatcher.logger.debug("Dispatching 'environmental_parameters' to clients")
         await self.sio_manager.emit("environmental_parameters", data=data, namespace="/")

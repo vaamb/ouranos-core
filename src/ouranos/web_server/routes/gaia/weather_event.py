@@ -176,7 +176,7 @@ async def update_ecosystem_weather_event(
         raise HTTPException(
             status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
             detail=(
-                f"Failed to send environment parameter update order to engine "
+                f"Failed to send weather parameter update order to engine "
                 f"for ecosystem '{ecosystem_uid}'. Error msg: `{e.__class__.__name__}: {e}`"
             ),
         )

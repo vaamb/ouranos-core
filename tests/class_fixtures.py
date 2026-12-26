@@ -10,7 +10,7 @@ from ouranos.core.database.models.app import (
     CalendarEvent, User, Service, ServiceName, WikiArticle, WikiPicture,
     WikiTopic)
 from ouranos.core.database.models.gaia import (
-    ActuatorRecord, ActuatorState, Ecosystem, Engine, EnvironmentParameter,
+    ActuatorRecord, ActuatorState, ClimateParameter, Ecosystem, Engine,
     GaiaWarning, Hardware, NycthemeralCycle, Plant, SensorDataCache,
     SensorDataRecord, WeatherEvent)
 from ouranos.core.database.models.system import (
@@ -42,12 +42,12 @@ class EcosystemAware(EngineAware):
 
 class ClimateAware(EcosystemAware):
     @pytest_asyncio.fixture(scope="class", autouse=True)
-    async def add_environment_parameters(self, db: AsyncSQLAlchemyWrapper, add_ecosystem):
+    async def add_climate_parameters(self, db: AsyncSQLAlchemyWrapper, add_ecosystem):
         async with db.scoped_session() as session:
             uid = g_data.ecosystem_uid
             climate_config = g_data.climate.copy()
             parameter = climate_config.pop("parameter")
-            await EnvironmentParameter.create(
+            await ClimateParameter.create(
                 session, ecosystem_uid=uid, parameter=parameter, values=climate_config)
 
             weather_config = g_data.weather.copy()
