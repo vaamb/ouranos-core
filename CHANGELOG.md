@@ -3,6 +3,7 @@
 ---
 
 ## 0.13.0 — 2026-12-26
+_Contracts: gaia ↔ ouranos-core v2, clients ↔ ouranos-core REST v3, Socket.IO v2_
 
 ### Changed
 - **Breaking**: actuators are addressed by actuator group instead of hardware type. The
