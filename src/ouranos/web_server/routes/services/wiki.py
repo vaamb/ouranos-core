@@ -204,12 +204,12 @@ async def update_topic(
         ],
         session: Annotated[AsyncSession, Depends(get_session)],
 ):
-    topic = await topic_or_abort(session, slug=topic_slug)
+    await topic_or_abort(session, slug=topic_slug)
     try:
         wiki_topic_dict = payload.model_dump(by_alias=True, exclude_defaults=True)
         await WikiTopic.update(
             session,
-            name=topic.name,
+            slug=topic_slug,
             values=wiki_topic_dict,
         )
         return f"Wiki topic '{topic_slug}' was successfully updated.",
@@ -229,9 +229,9 @@ async def delete_topic(
         topic_slug: Annotated[str, Path(description="The name of the topic")],
         session: Annotated[AsyncSession, Depends(get_session)],
 ):
-    topic = await topic_or_abort(session, slug=topic_slug)
+    await topic_or_abort(session, slug=topic_slug)
     try:
-        await WikiTopic.delete(session, name=topic.name)
+        await WikiTopic.delete(session, slug=topic_slug)
         return f"Wiki topic '{topic_slug}' was successfully deleted.",
     except Exception as e:
         raise HTTPException(
@@ -293,7 +293,7 @@ async def create_topic_template(
 ):
     topic = await topic_or_abort(session, slug=topic_slug)
     try:
-        await topic.create_template(payload.content)
+        await topic.create_template(session, template=payload.content)
         return f"A new template for topic '{topic_slug}' was created"
     except Exception as e:
         raise HTTPException(
@@ -320,7 +320,7 @@ async def upload_topic_template(
     topic = await topic_or_abort(session, slug=topic_slug)
     try:
         content = await file.read()
-        await topic.create_template(content.decode("utf-8"))
+        await topic.create_template(session, template=content.decode("utf-8"))
         return f"A new template for topic '{topic_slug}' was created"
     except Exception as e:
         raise HTTPException(

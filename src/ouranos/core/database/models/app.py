@@ -1406,15 +1406,14 @@ class WikiObject:
 class WikiTopic(Base, WikiTagged, UpsertCRUDMixin, WikiObject):
     __tablename__ = "wiki_topics"
     __bind_key__ = "app"
-    _lookup_keys = ["name"]
+    _lookup_keys = ["slug"]
 
     id: Mapped[int] = mapped_column(primary_key=True)
-    name: Mapped[str] = mapped_column(sa.String(length=64), unique=True)
-    description: Mapped[Optional[str]] = mapped_column(sa.String(length=512))
-    path: Mapped[ioPath] = mapped_column(PathType(length=512))
-    status: Mapped[bool] = mapped_column(default=True)
-
+    name: Mapped[str] = mapped_column(sa.String(length=64))
     slug: Mapped[str] = mapped_column(sa.String(length=64), unique=True)
+    description: Mapped[Optional[str]] = mapped_column(sa.Text)
+    template: Mapped[Optional[str]] = mapped_column(sa.Text)
+    status: Mapped[bool] = mapped_column(default=True)
 
     # relationship
     articles: Mapped[list[WikiArticle]] = relationship(back_populates="topic")
@@ -1422,11 +1421,7 @@ class WikiTopic(Base, WikiTagged, UpsertCRUDMixin, WikiObject):
         back_populates="topics", secondary=AssociationWikiTagTopic.__table__, lazy="selectin")
 
     def __repr__(self) -> str:
-        return f"<WikiTopic({self.name}, path={self.path})>"
-
-    @property
-    def absolute_path(self) -> ioPath:
-        return self.root_dir() / self.path
+        return f"<WikiTopic({self.name}, slug={self.slug})>"
 
     @property
     def tags_slug(self) -> list[str]:
@@ -1442,11 +1437,14 @@ class WikiTopic(Base, WikiTagged, UpsertCRUDMixin, WikiObject):
             **lookup_keys: lookup_keys_type,
     ) -> None:
         values = values or {}
-        slug = lookup_keys["slug"] = slugify(lookup_keys["name"])
-        topic_dir = cls.wiki_dir() / slug
-        # Create the topic dir
-        await topic_dir.mkdir(parents=True, exist_ok=True)
-        values["path"] = cls.get_rel_path(topic_dir)
+        # Generate the slug if none is provided
+        if "slug" not in lookup_keys:
+            if "name" not in lookup_keys:
+                raise ValueError("Either `name` or `slug` must be provided")
+            values["name"] = name = lookup_keys.pop("name")
+            lookup_keys["slug"] = slug = slugify(name)
+            if not slug:
+                raise ValueError("The name must contain at least one letter or digit")
         # Create the topic info
         tags_name: list[str] = values.pop("tags_name", [])
         await super().create(
@@ -1464,7 +1462,6 @@ class WikiTopic(Base, WikiTagged, UpsertCRUDMixin, WikiObject):
             values: dict,
             **lookup_keys: lookup_keys_type,
     ) -> None:
-        lookup_keys["slug"] = slugify(lookup_keys["name"])
         tags_name: list[str] = values.pop("tags_name", [])
         await super().update(session, values=values, **lookup_keys)
         if tags_name:
@@ -1481,18 +1478,14 @@ class WikiTopic(Base, WikiTagged, UpsertCRUDMixin, WikiObject):
     ) -> None:
         return await super().update(session, values={"status": False}, **lookup_keys)
 
-    async def create_template(self, content: str) -> None:
-        path = self.absolute_path / "template.md"
-        async with await path.open("w") as f:
-            await f.write(content)
+    async def create_template(self, session: AsyncSession, /, template: str) -> None:
+        await super().update(session, values={"template": template}, slug=self.slug)
 
     async def get_template(self) -> str:
-        path = self.absolute_path / "template.md"
-        if not await path.exists():
+        template = self.template
+        if template is None:
             raise WikiArticleNotFound
-        async with await path.open("r") as f:
-            content = await f.read()
-            return content
+        return template
 
 
 class WikiArticle(Base, WikiTagged, UpsertCRUDMixin, WikiObject):

@@ -34,13 +34,6 @@ class WikiTopicInfo(BaseModel):
     description: str | None = None
     tags: list[str] = Field(default_factory=list)
     tags_slug: list[str] = Field(default_factory=list)
-    path: str
-
-    @field_validator("path", mode="before")
-    def parse_path(cls, value):
-        if isinstance(value, (ioPath, Path)):
-            return str(value)
-        return value
 
     @field_validator("tags", mode="before")
     def parse_tags(cls, values):

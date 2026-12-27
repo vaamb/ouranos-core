@@ -27,7 +27,6 @@ class TestWikiTopics(ServicesEnabled, UsersAware, WikiAware):
         async with db.scoped_session() as session:
             topics = await WikiTopic.get_multiple(session)
             assert topic["name"] == topics[0].name
-            assert topic["path"] == str(topics[0].path)
 
     async def test_create_failure_anon(self, client: TestClient):
         response = client.post("/api/app/services/wiki/topics/u")
@@ -40,6 +39,7 @@ class TestWikiTopics(ServicesEnabled, UsersAware, WikiAware):
     ):
         # Run test
         name = "Test topic"
+        slug = slugify(name)
         payload = {
             "name": name
         }
@@ -55,7 +55,7 @@ class TestWikiTopics(ServicesEnabled, UsersAware, WikiAware):
 
         # Clean up test
         async with db.scoped_session() as session:
-            await WikiTopic.delete(session, name=name)
+            await WikiTopic.delete(session, slug=slug)
 
     async def test_get_articles_for_topic(self, client: TestClient):
         response = client.get(
@@ -119,7 +119,7 @@ class TestWikiTopics(ServicesEnabled, UsersAware, WikiAware):
         assert response.status_code == 200
 
         async with db.scoped_session() as session:
-            topic = await WikiTopic.get(session, name=wiki_topic_name)
+            topic = await WikiTopic.get(session, slug=slugify(wiki_topic_name))
             topic_template = await topic.get_template()
             assert topic_template == template
 
@@ -144,7 +144,7 @@ class TestWikiTopics(ServicesEnabled, UsersAware, WikiAware):
         assert response.status_code == 200
 
         async with db.scoped_session() as session:
-            topic = await WikiTopic.get(session, name=wiki_topic_name)
+            topic = await WikiTopic.get(session, slug=slugify(wiki_topic_name))
             assert topic.description == description
 
 
