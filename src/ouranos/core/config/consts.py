@@ -20,7 +20,7 @@ MAX_PICTURE_FILE_SIZE = 10 * 1024 * 1024
 
 # File extensions
 SUPPORTED_TEXT_EXTENSIONS = {"md", "txt"}
-SUPPORTED_IMAGE_EXTENSIONS = {"gif", "jpeg", "jpg", "png", "svg", "webp"}
+SUPPORTED_IMAGE_EXTENSIONS = {"gif", "jpeg", "jpg", "png", "webp"}
 
 # Login
 SESSION_FRESHNESS = 15 * 60
