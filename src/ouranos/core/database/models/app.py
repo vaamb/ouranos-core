@@ -1392,7 +1392,7 @@ class WikiTagged:
 
 class WikiObject:
     @staticmethod
-    def root_dir() -> ioPath:
+    def static_dir() -> ioPath:
         return ioPath(current_app.static_dir)
 
     @staticmethod
@@ -1401,7 +1401,7 @@ class WikiObject:
 
     @classmethod
     def get_rel_path(cls, abs_path: ioPath) -> ioPath:
-        return abs_path.relative_to(cls.root_dir())
+        return abs_path.relative_to(cls.static_dir())
 
     @staticmethod
     def inject_slug(lookup_keys: dict, values: dict) -> tuple[dict, dict]:
@@ -1783,7 +1783,8 @@ class WikiPicture(Base, WikiTagged, UpsertCRUDMixin, WikiObject):
 
     @property
     def path(self) -> ioPath:
-        return self.get_path(self.filename)
+        abs_path = self.get_path(self.filename)
+        return self.get_rel_path(abs_path)
 
     @classmethod
     async def set_image(cls, image: bytes, filename: str) -> None:
@@ -1793,7 +1794,8 @@ class WikiPicture(Base, WikiTagged, UpsertCRUDMixin, WikiObject):
             await f.write(image)
 
     async def get_image(self) -> bytes:
-        async with await self.path.open("rb") as f:
+        path = self.get_path(self.filename)
+        async with await path.open("rb") as f:
             image = await f.read()
             return image
 
