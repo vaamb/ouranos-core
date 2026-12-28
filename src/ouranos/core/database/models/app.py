@@ -1493,13 +1493,6 @@ class WikiTopic(Base, WikiTagged, UpsertCRUDMixin, WikiObject):
         return template
 
 
-class WikiArticlePayload(TypedDict):
-    name: str
-    description: NotRequired[str]
-    content: str
-    tags_name: NotRequired[list[str]]
-
-
 class WikiArticle(Base, WikiTagged, UpsertCRUDMixin, WikiObject):
     __tablename__ = "wiki_articles"
     __bind_key__ = "app"
@@ -1551,7 +1544,7 @@ class WikiArticle(Base, WikiTagged, UpsertCRUDMixin, WikiObject):
             cls,
             session: AsyncSession,
             /,
-            values: Unpack[WikiArticlePayload],  # Must contain "content": str
+            values: dict,  # Must contain "content": str
             author_id: int,
             _on_conflict_do: on_conflict_opt = None,
             **lookup_keys: lookup_keys_type,  # Must contain "topic_slug": str and "name": str
@@ -1613,7 +1606,7 @@ class WikiArticle(Base, WikiTagged, UpsertCRUDMixin, WikiObject):
             cls,
             session: AsyncSession,
             /,
-            values: Unpack[WikiArticlePayload],
+            values: dict,
             author_id: int,
             **lookup_keys: lookup_keys_type,  # Must contain "topic_slug": str and "slug": str
     ) -> None:
@@ -1842,8 +1835,8 @@ class WikiPicture(Base, WikiTagged, UpsertCRUDMixin, WikiObject):
             session: AsyncSession,
             lookup_keys: dict,
     ) -> tuple[dict, WikiArticle]:
-        topic_slug: str = lookup_keys.pop("topic_slug", None)  # ty: ignore[invalid-assignment]
-        article_slug: str = lookup_keys.pop("article_slug", None)  # ty: ignore[invalid-assignment]
+        topic_slug: str = lookup_keys.pop("topic_slug", None)
+        article_slug: str = lookup_keys.pop("article_slug", None)
         if "article_id" in lookup_keys:
             article = await WikiArticle.get_by_id(session, lookup_keys["article_id"])
         else:
@@ -1897,7 +1890,7 @@ class WikiPicture(Base, WikiTagged, UpsertCRUDMixin, WikiObject):
                 session, AssociationWikiTagPicture, "picture_id", tags_name)
 
     @classmethod
-    async def update(
+    async def update(  # ty: ignore[incompatible-method-override]
             cls,
             session: AsyncSession,
             /,
@@ -1916,7 +1909,7 @@ class WikiPicture(Base, WikiTagged, UpsertCRUDMixin, WikiObject):
         await super().update(session, values=values, **lookup_keys)
 
     @classmethod
-    async def delete(
+    async def delete(  # ty: ignore[incompatible-method-override]
             cls,
             session: AsyncSession,
             /,
