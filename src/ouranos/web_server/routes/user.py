@@ -118,14 +118,8 @@ async def update_user(
         key: value for key, value in user_dict.items()
         if value != getattr(user, key)
     }
-    try:
-        await User.update(session, user_id=user.id, values=user_dict)
-        return f"Successfully updated {username}'s info"
-    except Exception as e:
-        raise HTTPException(
-            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
-            detail=e.args
-        )
+    await User.update(session, user_id=user.id, values=user_dict)
+    return f"Successfully updated {username}'s info"
 
 
 @router.get("/u/{username}/confirmation_token")

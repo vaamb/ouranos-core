@@ -1,4 +1,5 @@
 from fastapi.testclient import TestClient
+import pytest
 
 import gaia_validators as gv
 
@@ -242,6 +243,23 @@ class TestHardwareUnique(HardwareAware, UsersAware):
         assert dispatched["data"]["target"] == "hardware"
         assert dispatched["data"]["kwargs"]["name"] == payload["name"]
         assert dispatched["data"]["kwargs"]["uid"] == g_data.hardware_uid
+
+    def test_update_failure_unexpected(
+            self,
+            client_operator_no_raise: TestClient,
+            mock_dispatcher: MockAsyncDispatcher,
+            monkeypatch: pytest.MonkeyPatch,
+    ):
+        async def emit(*args, **kwargs):
+            raise RuntimeError("some internal details")
+
+        monkeypatch.setattr(mock_dispatcher, "emit", emit)
+        response = client_operator_no_raise.put(
+            f"/api/gaia/ecosystem/u/{g_data.ecosystem_uid}/hardware/u/{g_data.hardware_uid}",
+            json={"name": "TestLedLight"},
+        )
+        assert response.status_code == 500
+        assert "some internal details" not in response.text
 
     def test_delete_failure_not_operator(self, client_user: TestClient):
         response = client_user.delete(

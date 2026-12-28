@@ -4,6 +4,7 @@ from typing import Annotated
 
 from fastapi import (
     APIRouter, Body, Depends, Form, HTTPException, Query, Path, status, UploadFile)
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from ouranos.core.config.consts import (
@@ -12,7 +13,7 @@ from ouranos.core.config.consts import (
 from ouranos.core.database.models.app import (
     ServiceName, UserMixin, WikiArticleNotFound, WikiArticle, WikiArticleVersion,
     WikiPicture, WikiTag, WikiTopic)
-from ouranos.core.utils import check_filename
+from ouranos.core.utils import check_filename, humanize_list, slugify
 from ouranos.web_server.auth import get_current_user, is_operator
 from ouranos.web_server.dependencies import get_session
 from ouranos.web_server.routes.services.utils import service_enabled
@@ -67,6 +68,26 @@ async def article_or_abort(
     return article
 
 
+def check_name_or_abort(name: str) -> None:
+    # The slug identifying the object is generated from its name
+    if not slugify(name):
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+            detail="The name must contain at least one letter or digit"
+        )
+
+
+async def read_text_or_abort(file: UploadFile) -> str:
+    content = await file.read()
+    try:
+        return content.decode("utf-8")
+    except UnicodeDecodeError:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+            detail="The file must be encoded in UTF-8"
+        )
+
+
 @router.get("/tags",
             response_model=list[WikiTagInfo])
 async def get_tags(
@@ -92,23 +113,20 @@ async def create_tag(
         ],
         session: Annotated[AsyncSession, Depends(get_session)],
 ):
+    wiki_tag_dict = payload.model_dump()
+    name = wiki_tag_dict.pop("name")
     try:
-        wiki_tag_dict = payload.model_dump()
-        name = wiki_tag_dict.pop("name")
         await WikiTag.create(
             session,
             name=name,
             values=wiki_tag_dict,
         )
-        return f"A new wiki tag '{payload.name}' was successfully created.",
-    except Exception as e:
+    except IntegrityError:
         raise HTTPException(
             status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
-            detail=(
-                f"Failed to create the wiki tag '{payload.name}'. Error msg: "
-                f"`{e.__class__.__name__}: {e}`"
-            ),
+            detail=f"The wiki tag '{name}' already exists"
         )
+    return f"A new wiki tag '{payload.name}' was successfully created.",
 
 
 @router.put("/tags/u/{tag_slug}",
@@ -127,22 +145,13 @@ async def update_tag(
             status_code=status.HTTP_404_NOT_FOUND,
             detail="No topic(s) found"
         )
-    try:
-        wiki_tag_dict = payload.model_dump(exclude_defaults=True)
-        await WikiTag.update(
-            session,
-            slug=tag_slug,
-            values=wiki_tag_dict,
-        )
-        return f"Wiki tag '{tag_slug}' was successfully updated."
-    except Exception as e:
-        raise HTTPException(
-            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
-            detail=(
-                f"Failed to update wiki tag '{tag_slug}'. Error msg: "
-                f"`{e.__class__.__name__}: {e}`"
-            ),
-        )
+    wiki_tag_dict = payload.model_dump(exclude_defaults=True)
+    await WikiTag.update(
+        session,
+        slug=tag_slug,
+        values=wiki_tag_dict,
+    )
+    return f"Wiki tag '{tag_slug}' was successfully updated."
 
 
 @router.get("/topics",
@@ -174,23 +183,21 @@ async def create_topic(
         ],
         session: Annotated[AsyncSession, Depends(get_session)],
 ):
+    wiki_topic_dict = payload.model_dump(by_alias=True)
+    name = wiki_topic_dict.pop("name")
+    check_name_or_abort(name)
     try:
-        wiki_topic_dict = payload.model_dump(by_alias=True)
-        name = wiki_topic_dict.pop("name")
         await WikiTopic.create(
             session,
             name=name,
             values=wiki_topic_dict,
         )
-        return f"A new wiki topic '{payload.name}' was successfully created."
-    except Exception as e:
+    except IntegrityError:
         raise HTTPException(
             status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
-            detail=(
-                f"Failed to create the wiki topic '{payload.name}'. Error msg: "
-                f"`{e.__class__.__name__}: {e}`"
-            ),
+            detail=f"The wiki topic '{name}' already exists"
         )
+    return f"A new wiki topic '{payload.name}' was successfully created."
 
 
 @router.get("/topics/u/{topic_slug}",
@@ -215,22 +222,13 @@ async def update_topic(
         session: Annotated[AsyncSession, Depends(get_session)],
 ):
     await topic_or_abort(session, slug=topic_slug)
-    try:
-        wiki_topic_dict = payload.model_dump(by_alias=True, exclude_defaults=True)
-        await WikiTopic.update(
-            session,
-            slug=topic_slug,
-            values=wiki_topic_dict,
-        )
-        return f"Wiki topic '{topic_slug}' was successfully updated.",
-    except Exception as e:
-        raise HTTPException(
-            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
-            detail=(
-                f"Failed to update wiki topic '{topic_slug}'. Error msg: "
-                f"`{e.__class__.__name__}: {e}`"
-            ),
-        )
+    wiki_topic_dict = payload.model_dump(by_alias=True, exclude_defaults=True)
+    await WikiTopic.update(
+        session,
+        slug=topic_slug,
+        values=wiki_topic_dict,
+    )
+    return f"Wiki topic '{topic_slug}' was successfully updated.",
 
 
 @router.delete("/topics/u/{topic_slug}",
@@ -240,17 +238,8 @@ async def delete_topic(
         session: Annotated[AsyncSession, Depends(get_session)],
 ):
     await topic_or_abort(session, slug=topic_slug)
-    try:
-        await WikiTopic.delete(session, slug=topic_slug)
-        return f"Wiki topic '{topic_slug}' was successfully deleted.",
-    except Exception as e:
-        raise HTTPException(
-            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
-            detail=(
-                f"Failed to delete wiki topic '{topic_slug}'. Error msg: "
-                f"`{e.__class__.__name__}: {e}`"
-            ),
-        )
+    await WikiTopic.delete(session, slug=topic_slug)
+    return f"Wiki topic '{topic_slug}' was successfully deleted.",
 
 
 @router.get("/topics/u/{topic_slug}/articles",
@@ -302,17 +291,8 @@ async def create_topic_template(
         session: Annotated[AsyncSession, Depends(get_session)],
 ):
     topic = await topic_or_abort(session, slug=topic_slug)
-    try:
-        await topic.create_template(session, template=payload.content)
-        return f"A new template for topic '{topic_slug}' was created"
-    except Exception as e:
-        raise HTTPException(
-            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
-            detail=(
-                f"Failed to create a new wiki template. Error msg: "
-                f"`{e.__class__.__name__}: {e}`"
-            ),
-        )
+    await topic.create_template(session, template=payload.content)
+    return f"A new template for topic '{topic_slug}' was created"
 
 
 @router.post("/topics/u/{topic_slug}/template/upload_file",
@@ -328,18 +308,9 @@ async def upload_topic_template(
             detail="File should be a valid '.md' file"
         )
     topic = await topic_or_abort(session, slug=topic_slug)
-    try:
-        content = await file.read()
-        await topic.create_template(session, template=content.decode("utf-8"))
-        return f"A new template for topic '{topic_slug}' was created"
-    except Exception as e:
-        raise HTTPException(
-            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
-            detail=(
-                f"Failed to create a new wiki template. Error msg: "
-                f"`{e.__class__.__name__}: {e}`"
-            ),
-        )
+    content = await read_text_or_abort(file)
+    await topic.create_template(session, template=content)
+    return f"A new template for topic '{topic_slug}' was created"
 
 
 @router.post("/topics/u/{topic_slug}/u",
@@ -354,9 +325,10 @@ async def create_article(
         session: Annotated[AsyncSession, Depends(get_session)],
 ):
     await topic_or_abort(session, slug=topic_slug)
+    wiki_article_dict = payload.model_dump(by_alias=True)
+    name = wiki_article_dict.pop("name")
+    check_name_or_abort(name)
     try:
-        wiki_article_dict = payload.model_dump(by_alias=True)
-        name = wiki_article_dict.pop("name")
         await WikiArticle.create(
             session,
             topic_slug=topic_slug,
@@ -364,15 +336,12 @@ async def create_article(
             author_id= current_user.id,
             values=wiki_article_dict,
         )
-        return "A new wiki article was successfully created."
-    except Exception as e:
+    except IntegrityError:
         raise HTTPException(
             status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
-            detail=(
-                f"Failed to create a new wiki article. Error msg: "
-                f"`{e.__class__.__name__}: {e}`"
-            ),
+            detail=f"The wiki article '{name}' already exists in this topic"
         )
+    return "A new wiki article was successfully created."
 
 
 @router.post("/topics/u/{topic_slug}/u/upload_file",
@@ -401,28 +370,27 @@ async def upload_article(
             status_code=status.HTTP_413_REQUEST_ENTITY_TOO_LARGE,
             detail="File too large"
         )
+    content = await read_text_or_abort(file)
+    name = name or file.filename.split(".")[0]
+    check_name_or_abort(name)
     try:
-        content = await file.read()
         await WikiArticle.create(
             session,
             topic_slug=topic_slug,
-            name=name or file.filename.split(".")[0],
+            name=name,
             author_id=current_user.id,
             values={
                 "description": description,
                 "tags_name": tags,
-                "content": content.decode("utf-8"),
+                "content": content,
             },
         )
-        return "A new wiki article was successfully uploaded."
-    except Exception as e:
+    except IntegrityError:
         raise HTTPException(
             status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
-            detail=(
-                f"Failed to upload a new wiki article. Error msg: "
-                f"`{e.__class__.__name__}: {e}`"
-            ),
+            detail=f"The wiki article '{name}' already exists in this topic"
         )
+    return "A new wiki article was successfully uploaded."
 
 
 @router.get("/topics/u/{topic_slug}/u/{article_slug}",
@@ -449,24 +417,15 @@ async def update_article(
         session: Annotated[AsyncSession, Depends(get_session)],
 ):
     await article_or_abort(session, topic_slug=topic_slug, slug=article_slug)
-    try:
-        wiki_article_dict = payload.model_dump(by_alias=True, exclude_defaults=True)
-        await WikiArticle.update(
-            session,
-            topic_slug=topic_slug,
-            slug=article_slug,
-            author_id=current_user.id,
-            values=wiki_article_dict,
-        )
-        return f"Wiki article '{article_slug}' was successfully updated."
-    except Exception as e:
-        raise HTTPException(
-            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
-            detail=(
-                f"Failed to update wiki article '{article_slug}'. Error msg: "
-                f"`{e.__class__.__name__}: {e}`"
-            ),
-        )
+    wiki_article_dict = payload.model_dump(by_alias=True, exclude_defaults=True)
+    await WikiArticle.update(
+        session,
+        topic_slug=topic_slug,
+        slug=article_slug,
+        author_id=current_user.id,
+        values=wiki_article_dict,
+    )
+    return f"Wiki article '{article_slug}' was successfully updated."
 
 
 @router.delete("/topics/u/{topic_slug}/u/{article_slug}",
@@ -478,19 +437,10 @@ async def delete_article(
         session: Annotated[AsyncSession, Depends(get_session)],
 ):
     await article_or_abort(session, topic_slug=topic_slug, slug=article_slug)
-    try:
-        await WikiArticle.delete(
-            session, topic_slug=topic_slug, slug=article_slug,
-            author_id=current_user.id)
-        return f"Wiki article '{article_slug}' was successfully deleted."
-    except Exception as e:
-        raise HTTPException(
-            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
-            detail=(
-                f"Failed to delete wiki article '{article_slug}'. Error msg: "
-                f"`{e.__class__.__name__}: {e}`"
-            ),
-        )
+    await WikiArticle.delete(
+        session, topic_slug=topic_slug, slug=article_slug,
+        author_id=current_user.id)
+    return f"Wiki article '{article_slug}' was successfully deleted."
 
 
 @router.put("/topics/u/{topic_slug}/u/{article_slug}/upload_file",
@@ -518,28 +468,19 @@ async def update_article_upload(
             status_code=status.HTTP_413_REQUEST_ENTITY_TOO_LARGE,
             detail="File too large"
         )
-    try:
-        content = await file.read()
-        await WikiArticle.update(
-            session,
-            topic_slug=topic_slug,
-            slug=article_slug,
-            author_id=current_user.id,
-            values={
-                "description": description,
-                "tags_name": tags,
-                "content": content.decode("utf-8"),
-            },
-        )
-        return "A new wiki article was successfully uploaded."
-    except Exception as e:
-        raise HTTPException(
-            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
-            detail=(
-                f"Failed to upload a new wiki article. Error msg: "
-                f"`{e.__class__.__name__}: {e}`"
-            ),
-        )
+    content = await read_text_or_abort(file)
+    await WikiArticle.update(
+        session,
+        topic_slug=topic_slug,
+        slug=article_slug,
+        author_id=current_user.id,
+        values={
+            "description": description,
+            "tags_name": tags,
+            "content": content,
+        },
+    )
+    return "A new wiki article was successfully uploaded."
 
 
 @router.get("/topics/u/{topic_slug}/u/{article_slug}/history",
@@ -601,11 +542,13 @@ async def upload_picture(
             detail="Picture too large"
         )
     article = await article_or_abort(session, topic_slug=topic_slug, slug=article_slug)
+    name = name or file.filename.split(".")[0]
+    check_name_or_abort(name)
     try:
         await WikiPicture.create(
             session,
             article_id=article.id,
-            name=name or file.filename.split(".")[0],
+            name=name,
             author_id=current_user.id,
             values={
                 "description": description,
@@ -613,15 +556,20 @@ async def upload_picture(
                 "content": await file.read(),
             },
         )
-        return "A new wiki picture was successfully uploaded."
-    except Exception as e:
+    except ValueError:
         raise HTTPException(
             status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
             detail=(
-                f"Failed to create a new wiki article picture. Error msg: "
-                f"`{e.__class__.__name__}: {e}`"
-            ),
+                f"Invalid picture. Types supported: "
+                f"{humanize_list([*SUPPORTED_IMAGE_EXTENSIONS])}"
+            )
         )
+    except IntegrityError:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+            detail=f"The wiki picture '{name}' already exists in this article"
+        )
+    return "A new wiki picture was successfully uploaded."
 
 
 @router.get("/topics/u/{topic_slug}/u/{article_slug}/u/{picture_slug}",
@@ -659,19 +607,10 @@ async def delete_picture(
             status_code=status.HTTP_404_NOT_FOUND,
             detail="No picture(s) found"
         )
-    try:
-        await WikiPicture.delete(
-            session, article_id=picture.article_id, slug=picture_slug,
-            author_id=current_user.id)
-        return f"The wiki picture '{picture_slug}' was successfully deleted."
-    except Exception as e:
-        raise HTTPException(
-            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
-            detail=(
-                f"Failed to delete the wiki picture '{picture_slug}'. Error msg: "
-                f"`{e.__class__.__name__}: {e}`"
-            ),
-        )
+    await WikiPicture.delete(
+        session, article_id=picture.article_id, slug=picture_slug,
+        author_id=current_user.id)
+    return f"The wiki picture '{picture_slug}' was successfully deleted."
 
 
 @router.get("/articles",

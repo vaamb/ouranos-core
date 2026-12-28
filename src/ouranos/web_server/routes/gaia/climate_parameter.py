@@ -108,23 +108,13 @@ async def create_ecosystem_climate_parameter(
     # Need `mode="json"` to serialize "gv.DEFAULT" to a str
     climate_parameter_dict = payload.model_dump(mode="json")
     parameter = climate_parameter_dict["parameter"]
-    try:
-        await emit_crud_event(
-            ecosystem, gv.CrudAction.create, "climate_parameter",
-            climate_parameter_dict)
-        return (
-            f"Request to create the climate parameter '{parameter}' "
-            f"successfully sent to engine '{ecosystem.engine_uid}'"
-        )
-    except Exception as e:
-        raise HTTPException(
-            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
-            detail=(
-                f"Failed to send climate parameter creation order to engine "
-                f"for ecosystem '{ecosystem_uid}'. Error "
-                f"msg: `{e.__class__.__name__}: {e}`"
-            ),
-        )
+    await emit_crud_event(
+        ecosystem, gv.CrudAction.create, "climate_parameter",
+        climate_parameter_dict)
+    return (
+        f"Request to create the climate parameter '{parameter}' "
+        f"successfully sent to engine '{ecosystem.engine_uid}'"
+    )
 
 
 @router.get("/u/{ecosystem_uid}/climate_parameter/u/{parameter}",
@@ -164,22 +154,13 @@ async def update_ecosystem_climate_parameter(
     # Need `mode="json"` to serialize "gv.DEFAULT" to a str
     climate_parameter_dict = payload.model_dump(exclude_defaults=True, mode="json")
     climate_parameter_dict["parameter"] = parameter
-    try:
-        await emit_crud_event(
-            ecosystem, gv.CrudAction.update, "climate_parameter",
-            climate_parameter_dict)
-        return (
-            f"Request to update the climate parameter '{parameter}' "
-            f"successfully sent to engine '{ecosystem.engine_uid}'"
-        )
-    except Exception as e:
-        raise HTTPException(
-            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
-            detail=(
-                f"Failed to send climate parameter update order to engine "
-                f"for ecosystem '{ecosystem_uid}'. Error msg: `{e.__class__.__name__}: {e}`"
-            ),
-        )
+    await emit_crud_event(
+        ecosystem, gv.CrudAction.update, "climate_parameter",
+        climate_parameter_dict)
+    return (
+        f"Request to update the climate parameter '{parameter}' "
+        f"successfully sent to engine '{ecosystem.engine_uid}'"
+    )
 
 
 @router.delete("/u/{ecosystem_uid}/climate_parameter/u/{parameter}",
@@ -195,19 +176,10 @@ async def delete_ecosystem_climate_parameter(
 ):
     ecosystem = await ecosystem_or_abort(session, ecosystem_uid)
     await climate_parameter_or_abort(session, ecosystem.uid, parameter)
-    try:
-        await emit_crud_event(
-            ecosystem, gv.CrudAction.delete, "climate_parameter",
-            {"parameter": parameter})
-        return (
-            f"Request to delete the climate parameter '{parameter}' "
-            f"successfully sent to engine '{ecosystem.engine_uid}'"
-        )
-    except Exception as e:
-        raise HTTPException(
-            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
-            detail=(
-                f"Failed to send climate parameter update order to engine "
-                f"for ecosystem '{ecosystem_uid}'. Error msg: `{e.__class__.__name__}: {e}`"
-            ),
-        )
+    await emit_crud_event(
+        ecosystem, gv.CrudAction.delete, "climate_parameter",
+        {"parameter": parameter})
+    return (
+        f"Request to delete the climate parameter '{parameter}' "
+        f"successfully sent to engine '{ecosystem.engine_uid}'"
+    )

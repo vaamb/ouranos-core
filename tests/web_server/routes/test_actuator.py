@@ -75,6 +75,20 @@ class TestEcosystemActuator(ActuatorsAware, UsersAware):
         )
         assert response.status_code == 422
 
+    def test_turn_actuator_failure_wrong_countdown(
+            self,
+            client_operator: TestClient,
+            mock_dispatcher: MockAsyncDispatcher,
+    ):
+        response = client_operator.put(
+            f"/api/gaia/ecosystem/u/{g_data.ecosystem_uid}/turn_actuator/"
+            f"u/{g_data.actuator_record.group}",
+            json={"mode": "automatic", "countdown": 1e20},
+        )
+        assert response.status_code == 422
+        # The instruction should be rejected before being sent
+        assert not mock_dispatcher.emit_store
+
     def test_turn_actuator_success(
             self,
             client_operator: TestClient,

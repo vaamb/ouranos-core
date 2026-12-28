@@ -1,4 +1,6 @@
 from hashlib import sha256
+import struct
+import zlib
 
 from fastapi.testclient import TestClient
 import numpy as np
@@ -61,6 +63,46 @@ class TestWikiTopics(ServicesEnabled, UsersAware, WikiAware):
         # Clean up test
         async with db.scoped_session() as session:
             await WikiTopic.delete(session, slug=slug)
+
+    async def test_create_failure_payload(self, client_operator: TestClient):
+        # No slug can be generated from the name
+        response = client_operator.post(
+            "/api/app/services/wiki/topics/u",
+            json={"name": "?!"},
+        )
+        assert response.status_code == 422
+
+    async def test_create_failure_duplicate(self, client_operator: TestClient):
+        response = client_operator.post(
+            "/api/app/services/wiki/topics/u",
+            json={"name": wiki_topic_name},
+        )
+        assert response.status_code == 422
+        # The database error isn't leaked
+        assert json.loads(response.text)["detail"] == (
+            f"The wiki topic '{wiki_topic_name}' already exists")
+
+    async def test_create_failure_unexpected(
+            self,
+            client_operator_no_raise: TestClient,
+            db: AsyncSQLAlchemyWrapper,
+            monkeypatch: pytest.MonkeyPatch,
+    ):
+        async def attach_tags(*args, **kwargs):
+            raise ValueError("some internal details")
+
+        # The topic is already inserted when its tags are attached
+        monkeypatch.setattr(WikiTopic, "attach_tags", attach_tags)
+        name = "Doomed topic"
+        response = client_operator_no_raise.post(
+            "/api/app/services/wiki/topics/u",
+            json={"name": name, "tags": ["plants"]},
+        )
+        assert response.status_code == 500
+        assert "some internal details" not in response.text
+
+        async with db.scoped_session() as session:
+            assert await WikiTopic.get(session, slug=slugify(name)) is None
 
     async def test_get_articles_for_topic(self, client: TestClient):
         response = client.get(
@@ -128,6 +170,13 @@ class TestWikiTopics(ServicesEnabled, UsersAware, WikiAware):
             topic = await WikiTopic.get(session, slug=wiki_topic_slug)
             topic_template = await topic.get_template()
             assert topic_template == template
+
+    async def test_upload_template_failure_payload(self, client_operator: TestClient):
+        response = client_operator.post(
+            f"/api/app/services/wiki/topics/u/{wiki_topic_slug}/template/upload_file",
+            files={"file": ("template.md", b"\xff not utf-8")},
+        )
+        assert response.status_code == 422
 
     async def test_update_failure_anon(self, client: TestClient):
         response = client.put(
@@ -198,6 +247,28 @@ class TestWikiTags(ServicesEnabled, UsersAware, WikiAware):
         # Clean up test
         async with db.scoped_session() as session:
             await WikiTag.delete(session, slug=slug)
+
+    async def test_create_failure_duplicate(
+            self,
+            client_operator: TestClient,
+            db: AsyncSQLAlchemyWrapper,
+    ):
+        name = "pruning"
+        # Setup test
+        async with db.scoped_session() as session:
+            await WikiTag.create(session, name=name)
+
+        response = client_operator.post(
+            "/api/app/services/wiki/tags/u",
+            json={"name": name},
+        )
+        assert response.status_code == 422
+        assert json.loads(response.text)["detail"] == (
+            f"The wiki tag '{name}' already exists")
+
+        # Clean up test
+        async with db.scoped_session() as session:
+            await WikiTag.delete(session, slug=slugify(name))
 
     async def test_update_failure_anon(self, client: TestClient):
         response = client.put("/api/app/services/wiki/tags/u/plants")
@@ -282,6 +353,48 @@ class TestWikiArticles(ServicesEnabled, UsersAware, WikiAware):
         async with db.scoped_session() as session:
             await WikiArticle.delete(
                 session, topic_slug=wiki_topic_slug, slug=slug, author_id=operator.id)
+
+    async def test_create_failure_payload(self, client_operator: TestClient):
+        # No slug can be generated from the name
+        response = client_operator.post(
+            f"/api/app/services/wiki/topics/u/{wiki_topic_slug}/u",
+            json={"name": "?!", "content": ""},
+        )
+        assert response.status_code == 422
+
+    async def test_create_failure_duplicate(self, client_operator: TestClient):
+        response = client_operator.post(
+            f"/api/app/services/wiki/topics/u/{wiki_topic_slug}/u",
+            json={"name": wiki_article_name, "content": ""},
+        )
+        assert response.status_code == 422
+        assert json.loads(response.text)["detail"] == (
+            f"The wiki article '{wiki_article_name}' already exists in this topic")
+
+    async def test_upload_failure_payload(self, client_operator: TestClient):
+        response = client_operator.post(
+            f"/api/app/services/wiki/topics/u/{wiki_topic_slug}/u/upload_file",
+            files={"file": ("article.md", b"\xff not utf-8")},
+        )
+        assert response.status_code == 422
+
+    async def test_upload_failure_duplicate(self, client_operator: TestClient):
+        response = client_operator.post(
+            f"/api/app/services/wiki/topics/u/{wiki_topic_slug}/u/upload_file",
+            data={"name": wiki_article_name},
+            files={"file": ("article.md", b"")},
+        )
+        assert response.status_code == 422
+        assert json.loads(response.text)["detail"] == (
+            f"The wiki article '{wiki_article_name}' already exists in this topic")
+
+    async def test_update_upload_failure_payload(self, client_operator: TestClient):
+        response = client_operator.put(
+            f"/api/app/services/wiki/topics/u/{wiki_topic_slug}/"
+            f"u/{wiki_article_slug}/upload_file",
+            files={"file": ("article.md", b"\xff not utf-8")},
+        )
+        assert response.status_code == 422
 
     async def test_get(self, client: TestClient):
         response = client.get(
@@ -466,6 +579,34 @@ class TestWikiPictures(ServicesEnabled, UsersAware, WikiAware):
                 session, topic_slug=wiki_topic_slug, article_slug=wiki_article_slug,
                 slug=slugify(name))
             assert picture is None
+
+    async def test_create_failure_too_many_pixels(self, client_operator: TestClient):
+        # A tiny file, but whose header claims 100 000 x 100 000 pixels
+        def chunk(kind: bytes, data: bytes) -> bytes:
+            return (
+                struct.pack(">I", len(data)) + kind + data
+                + struct.pack(">I", zlib.crc32(kind + data)))
+
+        header = struct.pack(">IIBBBBB", 100_000, 100_000, 8, 2, 0, 0, 0)
+        content = b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", header) + chunk(b"IDAT", b"")
+        response = client_operator.post(
+            f"/api/app/services/wiki/topics/u/{wiki_topic_slug}/"
+            f"u/{wiki_article_slug}/u/upload_file",
+            data={"name": "Huge picture"},
+            files={"file": ("picture.png", content)},
+        )
+        assert response.status_code == 422
+
+    async def test_create_failure_duplicate(self, client_operator: TestClient):
+        response = client_operator.post(
+            f"/api/app/services/wiki/topics/u/{wiki_topic_slug}/"
+            f"u/{wiki_article_slug}/u/upload_file",
+            data={"name": wiki_picture_name},
+            files={"file": ("picture.png", wiki_picture_content)},
+        )
+        assert response.status_code == 422
+        assert json.loads(response.text)["detail"] == (
+            f"The wiki picture '{wiki_picture_name}' already exists in this article")
 
     async def test_create_success(
             self,

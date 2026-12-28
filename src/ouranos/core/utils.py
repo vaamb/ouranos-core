@@ -297,7 +297,10 @@ def get_image_type(content: bytes) -> ImageType | None:
 _IMAGE_FLAGS = cv2.IMREAD_COLOR | cv2.IMREAD_ANYCOLOR | cv2.IMREAD_ANYDEPTH
 
 def decode_image(content: bytes, flags = _IMAGE_FLAGS) -> np.ndarray:
-    array = cv2.imdecode(np.frombuffer(content, np.uint8), flags)
+    try:
+        array = cv2.imdecode(np.frombuffer(content, np.uint8), flags)
+    except cv2.error:  # Raised when the header claims too many pixels, for ex.
+        raise ValueError("Invalid image")
     if array is None:
         raise ValueError("Invalid image")
     if array.dtype == np.uint16:  # 16-bit PNG, WebP only supports 8 bits

@@ -95,18 +95,9 @@ async def create_event(
         current_user: Annotated[UserMixin, Depends(get_current_user)],
         session: Annotated[AsyncSession, Depends(get_session)],
 ):
-    try:
-        await CalendarEvent.create(
-            session, creator_id=current_user.id, values=payload.model_dump())
-        return "A new event was successfully created"
-    except Exception as e:
-        raise HTTPException(
-            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
-            detail=(
-                f"Failed to create a new event. Error msg: "
-                f"`{e.__class__.__name__}: {e}`"
-            ),
-        )
+    await CalendarEvent.create(
+        session, creator_id=current_user.id, values=payload.model_dump())
+    return "A new event was successfully created"
 
 
 @router.put("/u/{event_id}",
@@ -123,17 +114,13 @@ async def update_event(
 ):
     event = await calendar_event_or_abort(session, event_id=event_id, user=current_user)
     values = payload.model_dump(exclude_defaults=True)
-    try:
-        await CalendarEvent.update(session, event_id=event_id, values=values)
-        return f"Updated event '{event.title}'"
-    except Exception as e:
+    if not values:
         raise HTTPException(
             status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
-            detail=(
-                f"Failed to update the event. Error msg: "
-                f"`{e.__class__.__name__}: {e}`"
-            ),
+            detail="No updated information provided"
         )
+    await CalendarEvent.update(session, event_id=event_id, values=values)
+    return f"Updated event '{event.title}'"
 
 
 @router.delete("/u/{event_id}",
@@ -145,14 +132,5 @@ async def delete_event(
         session: Annotated[AsyncSession, Depends(get_session)],
 ):
     event = await calendar_event_or_abort(session, event_id=event_id, user=current_user)
-    try:
-        await CalendarEvent.inactivate(session, event_id=event_id)
-        return f"Event '{event.title}' deleted"
-    except Exception as e:
-        raise HTTPException(
-            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
-            detail=(
-                f"Failed to delete the event. Error msg: "
-                f"`{e.__class__.__name__}: {e}`"
-            ),
-        )
+    await CalendarEvent.inactivate(session, event_id=event_id)
+    return f"Event '{event.title}' deleted"
