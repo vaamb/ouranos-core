@@ -1923,6 +1923,8 @@ class WikiPicture(Base, WikiTagged, UpsertCRUDMixin, WikiObject):
             session,
             article_id=article.id,
             slug=lookup_keys["slug"],
-            author_id=author_id,
-            values={"status": False},
+            values={
+                "author_id": author_id,
+                "status": False
+            },
         )
