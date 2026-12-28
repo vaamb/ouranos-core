@@ -5,11 +5,12 @@ from sqlalchemy_wrapper import AsyncSQLAlchemyWrapper
 
 from ouranos import json
 from ouranos.core.database.models.app import (
-    ServiceName, WikiArticle, WikiArticleModification, WikiPicture, WikiTag, WikiTopic)
+    ServiceName, WikiArticle, WikiArticleVersion, WikiPicture, WikiTag, WikiTopic)
 from ouranos.core.utils import slugify
 
 from tests.data.app import (
-    wiki_article_content, wiki_article_name, wiki_picture_name, wiki_topic_name)
+    wiki_article_content, wiki_article_name, wiki_article_slug, wiki_picture_name, 
+    wiki_topic_name, wiki_topic_slug)
 from tests.data.auth import operator
 from tests.class_fixtures import ServicesEnabled, UsersAware, WikiAware
 
@@ -59,7 +60,7 @@ class TestWikiTopics(ServicesEnabled, UsersAware, WikiAware):
 
     async def test_get_articles_for_topic(self, client: TestClient):
         response = client.get(
-            f"/api/app/services/wiki/topics/u/{slugify(wiki_topic_name)}/articles")
+            f"/api/app/services/wiki/topics/u/{wiki_topic_slug}/articles")
         assert response.status_code == 200
 
         data = json.loads(response.text)
@@ -68,7 +69,7 @@ class TestWikiTopics(ServicesEnabled, UsersAware, WikiAware):
 
     async def test_delete_failure_anon(self, client: TestClient):
         response = client.delete(
-            f"/api/app/services/wiki/topics/u/{slugify(wiki_topic_name)}")
+            f"/api/app/services/wiki/topics/u/{wiki_topic_slug}")
         assert response.status_code == 403
 
     async def test_delete_success(
@@ -77,13 +78,14 @@ class TestWikiTopics(ServicesEnabled, UsersAware, WikiAware):
             db: AsyncSQLAlchemyWrapper,
     ):
         name = "To delete topic"
+        slug = slugify(name)
         # Setup test
         async with db.scoped_session() as session:
             await WikiTopic.create(session, name=name)
 
         # Run test
         response = client_operator.delete(
-            f"/api/app/services/wiki/topics/u/{slugify(name)}")
+            f"/api/app/services/wiki/topics/u/{slug}")
         assert response.status_code == 200
 
         async with db.scoped_session() as session:
@@ -92,7 +94,7 @@ class TestWikiTopics(ServicesEnabled, UsersAware, WikiAware):
 
     async def test_get_template(self, client: TestClient):
         response = client.get(
-            f"/api/app/services/wiki/topics/u/{slugify(wiki_topic_name)}/template")
+            f"/api/app/services/wiki/topics/u/{wiki_topic_slug}/template")
         assert response.status_code == 200
 
         data = json.loads(response.text)
@@ -100,7 +102,7 @@ class TestWikiTopics(ServicesEnabled, UsersAware, WikiAware):
 
     async def test_set_template_failure_anon(self, client: TestClient):
         response = client.post(
-            f"/api/app/services/wiki/topics/u/{slugify(wiki_topic_name)}/template")
+            f"/api/app/services/wiki/topics/u/{wiki_topic_slug}/template")
         assert response.status_code == 403
 
     async def test_set_template_success(
@@ -113,19 +115,19 @@ class TestWikiTopics(ServicesEnabled, UsersAware, WikiAware):
             "content": template
         }
         response = client_operator.post(
-            f"/api/app/services/wiki/topics/u/{slugify(wiki_topic_name)}/template",
+            f"/api/app/services/wiki/topics/u/{wiki_topic_slug}/template",
             json=payload,
         )
         assert response.status_code == 200
 
         async with db.scoped_session() as session:
-            topic = await WikiTopic.get(session, slug=slugify(wiki_topic_name))
+            topic = await WikiTopic.get(session, slug=wiki_topic_slug)
             topic_template = await topic.get_template()
             assert topic_template == template
 
     async def test_update_failure_anon(self, client: TestClient):
         response = client.put(
-            f"/api/app/services/wiki/topics/u/{slugify(wiki_topic_name)}")
+            f"/api/app/services/wiki/topics/u/{wiki_topic_slug}")
         assert response.status_code == 403
 
     async def test_update_success(
@@ -138,13 +140,13 @@ class TestWikiTopics(ServicesEnabled, UsersAware, WikiAware):
             "description": description,
         }
         response = client_operator.put(
-            f"/api/app/services/wiki/topics/u/{slugify(wiki_topic_name)}",
+            f"/api/app/services/wiki/topics/u/{wiki_topic_slug}",
             json=payload,
         )
         assert response.status_code == 200
 
         async with db.scoped_session() as session:
-            topic = await WikiTopic.get(session, slug=slugify(wiki_topic_name))
+            topic = await WikiTopic.get(session, slug=wiki_topic_slug)
             assert topic.description == description
 
 
@@ -167,6 +169,7 @@ class TestWikiTags(ServicesEnabled, UsersAware, WikiAware):
             db: AsyncSQLAlchemyWrapper,
     ):
         name = "plants"
+        slug = slugify(name)
         description = "Everything about plants"
         payload = {
             "name": name,
@@ -181,7 +184,7 @@ class TestWikiTags(ServicesEnabled, UsersAware, WikiAware):
         async with db.scoped_session() as session:
             tag = await WikiTag.get(session, name=name)
             assert tag is not None
-            assert tag.slug == slugify(name)
+            assert tag.slug == slug
             assert tag.description == description
 
         # The new tag is now listed
@@ -241,42 +244,43 @@ class TestWikiArticles(ServicesEnabled, UsersAware, WikiAware):
 
     async def test_create_failure_anon(self, client: TestClient):
         response = client.post(
-            f"/api/app/services/wiki/topics/u/{slugify(wiki_topic_name)}/u")
+            f"/api/app/services/wiki/topics/u/{wiki_topic_slug}/u")
         assert response.status_code == 403
 
     async def test_create_success(
             self,
             client_operator: TestClient,
-            db: AsyncSQLAlchemyWrapper
+            db: AsyncSQLAlchemyWrapper,
     ):
         # Run test
         name = "New article name"
+        slug = slugify(name)
         content = "New article content"
         payload = {
             "name": name,
             "content": content,
         }
         response = client_operator.post(
-            f"/api/app/services/wiki/topics/u/{slugify(wiki_topic_name)}/u",
+            f"/api/app/services/wiki/topics/u/{wiki_topic_slug}/u",
             json=payload,
         )
         assert response.status_code == 200
 
         async with db.scoped_session() as session:
             article = await WikiArticle.get(
-                session, topic_name=wiki_topic_name, name=name)
+                session, topic_slug=wiki_topic_slug, slug=slug)
             assert article.name == name
-            assert content == await article.get_content()
+            assert content == article.content
 
         # Clean up test
         async with db.scoped_session() as session:
             await WikiArticle.delete(
-                session, topic_name=wiki_topic_name, name=name, author_id=operator.id)
+                session, topic_slug=wiki_topic_slug, slug=slug, author_id=operator.id)
 
     async def test_get(self, client: TestClient):
         response = client.get(
-            f"/api/app/services/wiki/topics/u/{slugify(wiki_topic_name)}/"
-            f"u/{slugify(wiki_article_name)}")
+            f"/api/app/services/wiki/topics/u/{wiki_topic_slug}/"
+            f"u/{wiki_article_slug}")
         assert response.status_code == 200
 
         data = json.loads(response.text)
@@ -285,8 +289,8 @@ class TestWikiArticles(ServicesEnabled, UsersAware, WikiAware):
 
     async def test_update_failure_anon(self, client: TestClient):
         response = client.put(
-            f"/api/app/services/wiki/topics/u/{slugify(wiki_topic_name)}/"
-            f"u/{slugify(wiki_article_name)}")
+            f"/api/app/services/wiki/topics/u/{wiki_topic_slug}/"
+            f"u/{wiki_article_slug}")
         assert response.status_code == 403
 
     async def test_update_success(
@@ -300,29 +304,30 @@ class TestWikiArticles(ServicesEnabled, UsersAware, WikiAware):
         }
         # Run test
         response = client_operator.put(
-            f"/api/app/services/wiki/topics/u/{slugify(wiki_topic_name)}/"
-            f"u/{slugify(wiki_article_name)}",
+            f"/api/app/services/wiki/topics/u/{wiki_topic_slug}/"
+            f"u/{wiki_article_slug}",
             json=payload,
         )
         assert response.status_code == 200
 
         async with db.scoped_session() as session:
             article = await WikiArticle.get(
-                session, topic_name=wiki_topic_name, name=wiki_article_name)
+                session, topic_slug=wiki_topic_slug, slug=wiki_article_slug)
+            assert article is not None
             assert article.name == wiki_article_name
-            assert content == await article.get_content()
+            assert content == article.content
 
         # Partly clean up test
         async with db.scoped_session() as session:
-            latest = await WikiArticleModification.get_latest_version(
-                session, article_id=article.id)
-            if latest:
-                await WikiArticleModification.delete(
-                    session, article_id=article.id, version=latest.version)
+            await WikiArticle.update(
+                session, topic_slug=wiki_topic_slug, slug=wiki_article_slug,
+                author_id=operator.id, values={"version": 1})
+            await WikiArticleVersion.delete_multiple(
+                session, values=[{"id": 1}])
 
     async def test_delete_failure_anon(self, client: TestClient):
         response = client.delete(
-            f"/api/app/services/wiki/topics/u/{slugify(wiki_topic_name)}")
+            f"/api/app/services/wiki/topics/u/{wiki_topic_slug}")
         assert response.status_code == 403
 
     async def test_delete_success(
@@ -331,11 +336,12 @@ class TestWikiArticles(ServicesEnabled, UsersAware, WikiAware):
             db: AsyncSQLAlchemyWrapper,
     ):
         article_name = "To delete article"
+        slug = slugify(article_name)
         # Setup test
         async with db.scoped_session() as session:
             await WikiArticle.create(
                 session,
-                topic_name=wiki_topic_name,
+                topic_slug=wiki_topic_slug,
                 name=article_name,
                 author_id=operator.id,
                 values={
@@ -345,19 +351,33 @@ class TestWikiArticles(ServicesEnabled, UsersAware, WikiAware):
 
         # Run test
         response = client_operator.delete(
-            f"/api/app/services/wiki/topics/u/{slugify(wiki_topic_name)}/"
-            f"u/{slugify(article_name)}")
+            f"/api/app/services/wiki/topics/u/{wiki_topic_slug}/u/{slug}")
         assert response.status_code == 200
 
         async with db.scoped_session() as session:
             article = await WikiArticle.get(
-                session, topic_name=wiki_topic_name, name=article_name)
+                session, topic_slug=wiki_topic_slug, slug=slug)
             assert article is None
 
-    async def test_get_history(self, client: TestClient):
+    async def test_get_history(self, client: TestClient, db: AsyncSQLAlchemyWrapper):
+        # Create a new version
+        async with db.scoped_session() as session:
+            await WikiArticle.update(
+                session,
+                topic_slug=wiki_topic_slug,
+                slug=wiki_article_slug,
+                author_id=operator.id,
+                values={"description": "A real description"},
+            )
+
+            article = await WikiArticle.get(
+                session, topic_slug=wiki_topic_slug, slug=wiki_article_slug)
+            assert article is not None
+            assert article.version == 2
+
         response = client.get(
-            f"/api/app/services/wiki/topics/u/{slugify(wiki_topic_name)}/"
-            f"u/{slugify(wiki_article_name)}/history")
+            f"/api/app/services/wiki/topics/u/{wiki_topic_slug}/"
+            f"u/{wiki_article_slug}/history")
         assert response.status_code == 200
 
         data = json.loads(response.text)
@@ -374,8 +394,8 @@ class TestWikiPictures(ServicesEnabled, UsersAware, WikiAware):
 
     async def test_create_failure_anon(self, client: TestClient):
         response = client.post(
-            f"/api/app/services/wiki/topics/u/{slugify(wiki_topic_name)}/"
-            f"u/{slugify(wiki_article_name)}/u")
+            f"/api/app/services/wiki/topics/u/{wiki_topic_slug}/"
+            f"u/{wiki_article_slug}/u")
         assert response.status_code == 403
 
     async def test_create_failure_invalid_name(
@@ -392,7 +412,7 @@ class TestWikiPictures(ServicesEnabled, UsersAware, WikiAware):
         }
         # Run test
         response = client_operator.post(
-            f"/api/app/services/wiki/topics/u/{slugify(wiki_topic_name)}/"
+            f"/api/app/services/wiki/topics/u/{wiki_topic_slug}/"
             f"u/{wiki_article_name}/u",
             json=payload,
         )
@@ -412,28 +432,28 @@ class TestWikiPictures(ServicesEnabled, UsersAware, WikiAware):
         }
         # Run test
         response = client_operator.post(
-            f"/api/app/services/wiki/topics/u/{slugify(wiki_topic_name)}/"
-            f"u/{slugify(wiki_article_name)}/u",
+            f"/api/app/services/wiki/topics/u/{wiki_topic_slug}/"
+            f"u/{wiki_article_slug}/u",
             json=payload,
         )
         assert response.status_code == 200
 
         async with db.scoped_session() as session:
             picture = await WikiPicture.get(
-                session, topic_name=wiki_topic_name, article_name=wiki_article_name,
+                session, topic_slug=wiki_topic_slug, article_slug=wiki_article_slug,
                 name=name)
             assert picture.name == name
             assert content == await picture.get_image()
 
             # Clean up test
             await WikiPicture.delete(
-                session, topic_name=wiki_topic_name, article_name=wiki_article_name,
+                session, topic_slug=wiki_topic_slug, article_slug=wiki_article_slug,
                 name=name)
 
     async def test_get_multiple(self, client: TestClient):
         response = client.get(
-            f"/api/app/services/wiki/topics/u/{slugify(wiki_topic_name)}/"
-            f"u/{slugify(wiki_article_name)}/pictures")
+            f"/api/app/services/wiki/topics/u/{wiki_topic_slug}/"
+            f"u/{wiki_article_slug}/pictures")
         assert response.status_code == 200
 
         data = json.loads(response.text)
@@ -443,8 +463,8 @@ class TestWikiPictures(ServicesEnabled, UsersAware, WikiAware):
 
     async def test_get(self, client: TestClient):
         response = client.get(
-            f"/api/app/services/wiki/topics/u/{slugify(wiki_topic_name)}/"
-            f"u/{slugify(wiki_article_name)}/u/{slugify(wiki_picture_name)}")
+            f"/api/app/services/wiki/topics/u/{wiki_topic_slug}/"
+            f"u/{wiki_article_slug}/u/{slugify(wiki_picture_name)}")
         assert response.status_code == 200
 
         data = json.loads(response.text)
@@ -454,8 +474,8 @@ class TestWikiPictures(ServicesEnabled, UsersAware, WikiAware):
 
     async def test_delete_failure_anon(self, client: TestClient):
         response = client.delete(
-            f"/api/app/services/wiki/topics/u/{slugify(wiki_topic_name)}/"
-            f"u/{slugify(wiki_article_name)}/u/{slugify(wiki_picture_name)}")
+            f"/api/app/services/wiki/topics/u/{wiki_topic_slug}/"
+            f"u/{wiki_article_slug}/u/{slugify(wiki_picture_name)}")
         assert response.status_code == 403
 
     async def test_delete_success(
@@ -468,8 +488,8 @@ class TestWikiPictures(ServicesEnabled, UsersAware, WikiAware):
         async with db.scoped_session() as session:
             await WikiPicture.create(
                 session,
-                topic_name=wiki_topic_name,
-                article_name=wiki_article_name,
+                topic_slug=wiki_topic_slug,
+                article_slug=wiki_article_slug,
                 name=picture_name,
                 values={
                     "extension": ".png",
@@ -479,13 +499,13 @@ class TestWikiPictures(ServicesEnabled, UsersAware, WikiAware):
 
         # Run test
         response = client_operator.delete(
-            f"/api/app/services/wiki/topics/u/{slugify(wiki_topic_name)}/"
-            f"u/{slugify(wiki_article_name)}/u/{slugify(picture_name)}")
+            f"/api/app/services/wiki/topics/u/{wiki_topic_slug}/"
+            f"u/{wiki_article_slug}/u/{slugify(picture_name)}")
         assert response.status_code == 200
 
         async with db.scoped_session() as session:
             picture = await WikiPicture.get(
-                session, topic_name=wiki_topic_name, article_name=wiki_article_name,
+                session, topic_slug=wiki_topic_slug, article_slug=wiki_article_slug,
                 name=picture_name)
             assert picture is None
 
@@ -497,7 +517,7 @@ class TestWikiNotFound(ServicesEnabled, UsersAware, WikiAware):
         wrong = "so wrong it doesn't match"
 
         response = client.get(
-            f"/api/app/services/wiki/topics/u/{slugify(wiki_topic_name)}")
+            f"/api/app/services/wiki/topics/u/{wiki_topic_slug}")
         assert response.status_code == 200
 
         response = client.get(
@@ -505,21 +525,21 @@ class TestWikiNotFound(ServicesEnabled, UsersAware, WikiAware):
         assert response.status_code == 404
 
         response = client.get(
-            f"/api/app/services/wiki/topics/u/{slugify(wiki_topic_name)}/"
-            f"u/{slugify(wiki_article_name)}")
+            f"/api/app/services/wiki/topics/u/{wiki_topic_slug}/"
+            f"u/{wiki_article_slug}")
         assert response.status_code == 200
 
         response = client.get(
-            f"/api/app/services/wiki/topics/u/{slugify(wiki_topic_name)}/"
+            f"/api/app/services/wiki/topics/u/{wiki_topic_slug}/"
             f"u/{slugify(wrong)}")
         assert response.status_code == 404
 
         response = client.get(
-            f"/api/app/services/wiki/topics/u/{slugify(wiki_topic_name)}/"
-            f"u/{slugify(wiki_article_name)}/u/{slugify(wiki_picture_name)}")
+            f"/api/app/services/wiki/topics/u/{wiki_topic_slug}/"
+            f"u/{wiki_article_slug}/u/{slugify(wiki_picture_name)}")
         assert response.status_code == 200
 
         response = client.get(
-            f"/api/app/services/wiki/topics/u/{slugify(wiki_topic_name)}/"
+            f"/api/app/services/wiki/topics/u/{wiki_topic_slug}/"
             f"u/{slugify(wrong)}/u/{slugify(wiki_picture_name)}")
         assert response.status_code == 404

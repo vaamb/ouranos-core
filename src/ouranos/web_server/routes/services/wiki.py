@@ -10,14 +10,14 @@ from ouranos.core.config.consts import (
     MAX_PICTURE_FILE_SIZE, MAX_TEXT_FILE_SIZE, SUPPORTED_IMAGE_EXTENSIONS,
     SUPPORTED_TEXT_EXTENSIONS)
 from ouranos.core.database.models.app import (
-    ServiceName, UserMixin, WikiArticleNotFound, WikiArticle, WikiArticleModification,
+    ServiceName, UserMixin, WikiArticleNotFound, WikiArticle, WikiArticleVersion,
     WikiPicture, WikiTag, WikiTopic)
 from ouranos.core.utils import check_filename
 from ouranos.web_server.auth import get_current_user, is_operator
 from ouranos.web_server.dependencies import get_session
 from ouranos.web_server.routes.services.utils import service_enabled
 from ouranos.web_server.validate.wiki import (
-    WikiArticleInfo, WikiArticleModificationInfo, WikiArticleCreationPayload,
+    WikiArticleInfo, WikiArticleVersionInfo, WikiArticleCreationPayload,
     WikiArticleUpdatePayload,
     WikiArticlePictureInfo, WikiArticlePictureCreationPayload,
     WikiTagCreationPayload, WikiTagInfo, WikiTagUpdatePayload,
@@ -343,13 +343,13 @@ async def create_article(
         current_user: Annotated[UserMixin, Depends(get_current_user)],
         session: Annotated[AsyncSession, Depends(get_session)],
 ):
-    topic = await topic_or_abort(session, slug=topic_slug)
+    await topic_or_abort(session, slug=topic_slug)
     try:
         wiki_article_dict = payload.model_dump(by_alias=True)
         name = wiki_article_dict.pop("name")
         await WikiArticle.create(
             session,
-            topic_name=topic.name,
+            topic_slug=topic_slug,
             name=name,
             author_id= current_user.id,
             values=wiki_article_dict,
@@ -385,7 +385,7 @@ async def upload_article(
             detail=f"{e}"
         )
     assert file.filename is not None
-    topic = await topic_or_abort(session, slug=topic_slug)
+    await topic_or_abort(session, slug=topic_slug)
     if (file.size or 0) > MAX_TEXT_FILE_SIZE:
         raise HTTPException(
             status_code=status.HTTP_413_REQUEST_ENTITY_TOO_LARGE,
@@ -395,7 +395,7 @@ async def upload_article(
         content = await file.read()
         await WikiArticle.create(
             session,
-            topic_slug=topic.slug,
+            topic_slug=topic_slug,
             name=name or file.filename.split(".")[0],
             author_id=current_user.id,
             values={
@@ -438,13 +438,13 @@ async def update_article(
         current_user: Annotated[UserMixin, Depends(get_current_user)],
         session: Annotated[AsyncSession, Depends(get_session)],
 ):
-    article = await article_or_abort(session, topic_slug=topic_slug, slug=article_slug)
+    await article_or_abort(session, topic_slug=topic_slug, slug=article_slug)
     try:
         wiki_article_dict = payload.model_dump(by_alias=True, exclude_defaults=True)
         await WikiArticle.update(
             session,
-            topic_name=article.topic_name,
-            name=article.name,
+            topic_slug=topic_slug,
+            slug=article_slug,
             author_id=current_user.id,
             values=wiki_article_dict,
         )
@@ -467,10 +467,10 @@ async def delete_article(
         current_user: Annotated[UserMixin, Depends(get_current_user)],
         session: Annotated[AsyncSession, Depends(get_session)],
 ):
-    article = await article_or_abort(session, topic_slug=topic_slug, slug=article_slug)
+    await article_or_abort(session, topic_slug=topic_slug, slug=article_slug)
     try:
         await WikiArticle.delete(
-            session, topic_name=article.topic_name, name=article.name,
+            session, topic_slug=topic_slug, slug=article_slug,
             author_id=current_user.id)
         return f"Wiki article '{article_slug}' was successfully deleted."
     except Exception as e:
@@ -502,7 +502,7 @@ async def update_article_upload(
             status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
             detail=f"{e}"
         )
-    article = await article_or_abort(session, topic_slug=topic_slug, slug=article_slug)
+    await article_or_abort(session, topic_slug=topic_slug, slug=article_slug)
     if (file.size or 0) > MAX_TEXT_FILE_SIZE:
         raise HTTPException(
             status_code=status.HTTP_413_REQUEST_ENTITY_TOO_LARGE,
@@ -512,8 +512,8 @@ async def update_article_upload(
         content = await file.read()
         await WikiArticle.update(
             session,
-            topic_name=article.topic_name,
-            name=article.name,
+            topic_slug=topic_slug,
+            slug=article_slug,
             author_id=current_user.id,
             values={
                 "description": description,
@@ -533,15 +533,21 @@ async def update_article_upload(
 
 
 @router.get("/topics/u/{topic_slug}/u/{article_slug}/history",
-            response_model=list[WikiArticleModificationInfo])
+            response_model=list[WikiArticleVersionInfo])
 async def get_article_history(
+        *,
         topic_slug: Annotated[str, Path(description="The name of the topic")],
         article_slug: Annotated[str, Path(description="The name of the article")],
+        limit: Annotated[
+            int,
+            Query(description="The number of topics name to fetch", le=10)
+        ] = 3,
         session: Annotated[AsyncSession, Depends(get_session)],
 ):
     article = await article_or_abort(session, topic_slug=topic_slug, slug=article_slug)
-    history = await WikiArticleModification.get_multiple(
-        session, article_id=article.id, order_by=WikiArticleModification.version.desc())
+    history = await WikiArticleVersion.get_multiple(
+        session, article_id=article.id, limit=limit,
+        order_by=WikiArticleVersion.version.desc())
     return history
 
 
@@ -569,13 +575,13 @@ async def add_picture(
         ],
         session: Annotated[AsyncSession, Depends(get_session)],
 ):
-    article = await article_or_abort(session, topic_slug=topic_slug, slug=article_slug)
+    await article_or_abort(session, topic_slug=topic_slug, slug=article_slug)
     try:
         wiki_picture_dict = payload.model_dump(by_alias=True)
         await WikiPicture.create(
             session,
-            topic_name=article.topic_name,
-            article_name=article.name,
+            topic_slug=topic_slug,
+            article_slug=article_slug,
             name=wiki_picture_dict.pop("name"),
             values=wiki_picture_dict,
         )
@@ -610,7 +616,7 @@ async def upload_picture(
             detail=f"{e}"
         )
     assert file.filename is not None
-    article = await article_or_abort(session, topic_slug=topic_slug, slug=article_slug)
+    await article_or_abort(session, topic_slug=topic_slug, slug=article_slug)
     if (file.size or 0) > MAX_PICTURE_FILE_SIZE:
         raise HTTPException(
             status_code=status.HTTP_413_REQUEST_ENTITY_TOO_LARGE,
@@ -619,8 +625,8 @@ async def upload_picture(
     try:
         await WikiPicture.create(
             session,
-            topic_name=article.topic_name,
-            article_name=article.name,
+            topic_slug=topic_slug,
+            article_slug=article_slug,
             name=name or file.filename.split(".")[0],
             values={
                 "description": description,
@@ -676,7 +682,7 @@ async def delete_picture(
         )
     try:
         await WikiPicture.delete(
-            session, topic_name=picture.topic_name, article_name=picture.article_name,
+            session, topic_slug=topic_slug, article_slug=article_slug,
             name=picture.name)
         return f"The wiki picture '{picture_slug}' was successfully deleted."
     except Exception as e:
@@ -693,11 +699,11 @@ async def delete_picture(
             response_model=list[WikiArticleInfo])
 async def get_articles(
         *,
-        topic: Annotated[
+        topic_slug: Annotated[
             list[str] | None,
             Query(description="The name of the topics"),
         ] = None,
-        name: Annotated[
+        article_slug: Annotated[
               list[str] | None,
               Query(description="The name of the articles"),
         ] = None,
@@ -712,5 +718,5 @@ async def get_articles(
         session: Annotated[AsyncSession, Depends(get_session)],
 ):
     articles = await WikiArticle.get_multiple(
-        session, topic_name=topic, name=name, tags_name=tags, limit=limit)  # ty: ignore[invalid-argument-type]
+        session, topic_slug=topic_slug, slug=article_slug, tags_name=tags, limit=limit)  # ty: ignore[invalid-argument-type]
     return articles

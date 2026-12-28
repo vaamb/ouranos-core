@@ -204,9 +204,9 @@ class WikiAware:
             )
             await topic.create_template(session, template=a_data.wiki_article_content)
 
-            await WikiArticle.create(
+            article = await WikiArticle.get_or_create(
                 session,
-                topic_name=a_data.wiki_topic_name,
+                topic_slug=topic.slug,
                 name=a_data.wiki_article_name,
                 author_id= operator.id,
                 values={
@@ -216,8 +216,8 @@ class WikiAware:
 
             await WikiPicture.create(
                 session,
-                topic_name=a_data.wiki_topic_name,
-                article_name=a_data.wiki_article_name,
+                topic_slug=article.topic_slug,
+                article_slug=article.slug,
                 name=a_data.wiki_picture_name,
                 values={
                     "content": a_data.wiki_picture_content,
