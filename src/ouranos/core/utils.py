@@ -4,15 +4,18 @@ from datetime import datetime, timedelta, timezone
 import json as _json
 import re
 import typing as t
-from typing import Any, Protocol
+from typing import Any, Literal, Protocol
 import warnings
 
+import cv2
 import jwt
+import numpy as np
 import orjson
 from sqlalchemy import Row
 from slugify import slugify as _slugify
 
 from ouranos.core.config.base import BaseConfigDict
+from ouranos.core.config import consts
 from ouranos.core.exceptions import (
     ExpiredTokenError, InvalidTokenError, TokenError)
 from ouranos.core.database.models.utils import TimeWindow
@@ -272,3 +275,57 @@ def validate_uid(uid: str, length: int = 16) -> None:
 
 def format_error(e: BaseException) -> str:
     return f"Error msg: `{e.__class__.__name__}: {e}`."
+
+
+ImageType = Literal["jpeg", "png", "webp", "gif"]
+
+
+def get_image_type(content: bytes) -> ImageType | None:
+    if content.startswith(b"\xff\xd8\xff"):
+        return "jpeg"
+    if content.startswith(b"\x89PNG\r\n\x1a\n"):
+        return "png"
+    if content[:4] == b"RIFF" and content[8:12] == b"WEBP":
+        return "webp"
+    if content.startswith((b"GIF87a", b"GIF89a")):
+        return "gif"
+    return None
+
+
+# Together, these flags should keep the alpha channel and apply the exif rotation to
+#  the image
+_IMAGE_FLAGS = cv2.IMREAD_COLOR | cv2.IMREAD_ANYCOLOR | cv2.IMREAD_ANYDEPTH
+
+def decode_image(content: bytes, flags = _IMAGE_FLAGS) -> np.ndarray:
+    array = cv2.imdecode(np.frombuffer(content, np.uint8), flags)
+    if array is None:
+        raise ValueError("Invalid image")
+    if array.dtype == np.uint16:  # 16-bit PNG, WebP only supports 8 bits
+        array = cv2.convertScaleAbs(array, alpha=1 / 257)
+    return array
+
+
+def downscale_image(array: np.ndarray, max_size: int = consts.MAX_PICTURE_SIZE) -> np.ndarray:
+    height, width = array.shape[:2]
+    ratio = max_size / max(height, width)
+    if ratio >= 1:  # Never upscale
+        return array
+    new_size = (max(1, round(width * ratio)), max(1, round(height * ratio)))
+    return cv2.resize(array, new_size, interpolation=cv2.INTER_AREA)
+
+
+def _encode_webp(array: np.ndarray, quality: int) -> bytes:
+    # If quality is > 100, opencv will use lossless webp. It can be smaller for
+    # diagrams but bigger for photos (similarly as png)
+    ok, buffer = cv2.imencode(".webp", array, [cv2.IMWRITE_WEBP_QUALITY, quality])
+    if not ok:
+        raise ValueError("Could not encode the image")
+    return buffer.tobytes()
+
+
+def encode_image(array: np.ndarray, image_type: ImageType) -> tuple[bytes, ImageType]:
+    content = _encode_webp(array, 80)
+    if image_type == "png":
+        lossless_content = _encode_webp(array, 101)
+        content = min(content, lossless_content, key=len)
+    return content, "webp"

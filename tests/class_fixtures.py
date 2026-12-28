@@ -221,6 +221,5 @@ class WikiAware:
                 author_id= operator.id,
                 values={
                     "content": a_data.wiki_picture_content,
-                    "extension": ".png"
                 },
             )

@@ -19,7 +19,18 @@
   content, without their template nor their history, and the pictures are no longer linked
   to their file. The former files are left untouched in the wiki directory (#538)
 - The wiki pictures are stored under the hash of their content (#538)
+- The wiki pictures uploaded are converted to WebP and downscaled to at most 1600 px on
+  their longest side, to take less space. Their metadata, such as the GPS position, are
+  dropped after applying the EXIF rotation, and only one frame of the animated pictures is
+  kept (#539)
+- The type of the wiki pictures uploaded is checked from their content, not only from their
+  extension (#539)
 - The wiki text files uploaded are limited to 32 kB instead of 10 MB (#538)
+
+### Removed
+- **Breaking**: the route creating a wiki picture from a JSON payload, which couldn't receive
+  actual pictures. Use the "upload_file" route instead (#539)
+- **Breaking**: SVG pictures can no longer be uploaded to the wiki (#539)
 
 ---
 

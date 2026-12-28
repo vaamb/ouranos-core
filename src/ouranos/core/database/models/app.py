@@ -7,9 +7,11 @@ from hashlib import sha256
 import re
 import secrets
 import typing as t
-from typing import NotRequired, Optional, Self, Sequence, TypedDict, Unpack
+from typing import Optional, Self, Sequence, TypedDict
+from uuid import uuid4
 
 from anyio import Path as ioPath
+from anyio.to_thread import run_sync
 from argon2 import PasswordHasher
 from argon2.exceptions import VerificationError
 import humanize
@@ -30,11 +32,13 @@ from ouranos.core.config import consts
 from ouranos.core.database.models import caches
 from ouranos.core.database.models.abc import (
     Base, UpsertCRUDMixin, lookup_keys_type, on_conflict_opt, query_keys_type, ToDictMixin, ArchivableMixin)
-from ouranos.core.database.models.caching import CachedCRUDMixin, create_hashable_key
-from ouranos.core.database.models.types import PathType, SQLIntEnum, UtcDateTime
+from ouranos.core.database.models.caching import CachedCRUDMixin
+from ouranos.core.database.models.types import SQLIntEnum, UtcDateTime
 from ouranos.core.database.models.utils import paginate
 from ouranos.core.email import send_gaia_templated_email
-from ouranos.core.utils import check_filename, slugify, Tokenizer, utc_now_second
+from ouranos.core.utils import (
+    decode_image, downscale_image, encode_image, get_image_type, humanize_list,
+    ImageType, slugify, Tokenizer, utc_now_second)
 
 
 argon2_hasher = PasswordHasher()
@@ -1779,12 +1783,33 @@ class WikiPicture(Base, WikiTagged, UpsertCRUDMixin, WikiObject):
         abs_path = self.get_path(self.filename)
         return self.get_rel_path(abs_path)
 
+    @staticmethod
+    def _process_image(image: bytes, img_type: ImageType) -> tuple[bytes, str, ImageType]:
+        img = decode_image(image)
+        img = downscale_image(img)
+        img, img_type = encode_image(img, img_type)
+        digest = sha256(img).hexdigest()
+        return img, digest, img_type
+
     @classmethod
-    async def set_image(cls, image: bytes, filename: str) -> None:
-        check_filename(filename, consts.SUPPORTED_IMAGE_EXTENSIONS)
-        path = cls.get_path(filename)
-        async with await path.open("wb") as f:
-            await f.write(image)
+    async def set_image(cls, image: bytes) -> tuple[str, ImageType]:
+        img_type = get_image_type(image)
+        if img_type is None:
+            raise ValueError(
+                f"This image type is not supported. Types supported: "
+                f"{humanize_list([*consts.SUPPORTED_IMAGE_EXTENSIONS])}"
+            )
+        content, digest, img_type = await run_sync(cls._process_image, image, img_type)
+        path = cls.get_path(f"{digest}.{img_type}")
+        if not await path.exists():
+            # Rename once complete, so a partial file never has a valid name
+            tmp_path = path.with_name(f"{uuid4().hex}.tmp")
+            try:
+                await tmp_path.write_bytes(content)
+                await tmp_path.replace(path)
+            finally:
+                await tmp_path.unlink(missing_ok=True)
+        return digest, img_type
 
     async def get_image(self) -> bytes:
         path = self.get_path(self.filename)
@@ -1867,13 +1892,8 @@ class WikiPicture(Base, WikiTagged, UpsertCRUDMixin, WikiObject):
         lookup_keys, values = cls.inject_slug(lookup_keys, values)
         # Save the content
         content = values.pop("content")
-        digest = sha256(content).hexdigest()
-        extension: str = values.pop("extension")
-        extension = extension.lower()
-        extension = extension.lstrip(".")
-        filename = f"{digest}.{extension}"
         # Save the picture content
-        await cls.set_image(content, filename)
+        digest, extension = await cls.set_image(content)
         # Create the picture info
         values["author_id"] = author_id
         values["hash"] = digest

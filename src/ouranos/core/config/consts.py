@@ -17,10 +17,11 @@ ECOSYSTEM_TIMEOUT = 60
 # File size
 MAX_TEXT_FILE_SIZE = 32 * 1024
 MAX_PICTURE_FILE_SIZE = 10 * 1024 * 1024
+MAX_PICTURE_SIZE = 1600
 
 # File extensions
 SUPPORTED_TEXT_EXTENSIONS = {"md", "txt"}
-SUPPORTED_IMAGE_EXTENSIONS = {"gif", "jpeg", "jpg", "png", "svg", "webp"}
+SUPPORTED_IMAGE_EXTENSIONS = {"gif", "jpeg", "jpg", "png", "webp"}
 
 # Login
 SESSION_FRESHNESS = 15 * 60

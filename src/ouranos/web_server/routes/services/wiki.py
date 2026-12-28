@@ -19,7 +19,7 @@ from ouranos.web_server.routes.services.utils import service_enabled
 from ouranos.web_server.validate.wiki import (
     WikiArticleContent,  WikiArticleInfo, WikiArticleVersionInfo,
     WikiArticleCreationPayload, WikiArticleUpdatePayload,
-    WikiArticlePictureInfo, WikiArticlePictureCreationPayload,
+    WikiArticlePictureInfo,
     WikiTagCreationPayload, WikiTagInfo, WikiTagUpdatePayload,
     WikiTopicCreationPayload, WikiTopicInfo, WikiTopicTemplatePayload,
     WikiTopicUpdatePayload)
@@ -574,39 +574,6 @@ async def get_article_pictures(
     return pictures
 
 
-@router.post("/topics/u/{topic_slug}/u/{article_slug}/u",
-             dependencies=[Depends(is_operator)])
-async def add_picture(
-        topic_slug: topic_slug_annotation,
-        article_slug: article_slug_annotation,
-        payload: Annotated[
-            WikiArticlePictureCreationPayload,
-            Body(description="The new picture"),
-        ],
-        current_user: Annotated[UserMixin, Depends(get_current_user)],
-        session: Annotated[AsyncSession, Depends(get_session)],
-):
-    article = await article_or_abort(session, topic_slug=topic_slug, slug=article_slug)
-    try:
-        wiki_picture_dict = payload.model_dump(by_alias=True)
-        await WikiPicture.create(
-            session,
-            article_id=article.id,
-            name=wiki_picture_dict.pop("name"),
-            author_id=current_user.id,
-            values=wiki_picture_dict,
-        )
-        return "A new wiki picture was successfully created."
-    except Exception as e:
-        raise HTTPException(
-            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
-            detail=(
-                f"Failed to create a new wiki article picture. Error msg: "
-                f"`{e.__class__.__name__}: {e}`"
-            ),
-        )
-
-
 @router.post("/topics/u/{topic_slug}/u/{article_slug}/u/upload_file",
              dependencies=[Depends(is_operator)])
 async def upload_picture(
@@ -644,7 +611,6 @@ async def upload_picture(
                 "description": description,
                 "tags_name": tags,
                 "content": await file.read(),
-                "extension": file.filename.split(".")[1],
             },
         )
         return "A new wiki picture was successfully uploaded."

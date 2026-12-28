@@ -139,11 +139,3 @@ class WikiArticlePictureInfo(BaseModel):
         if isinstance(value, (ioPath, Path)):
             return str(value)
         return value
-
-
-class WikiArticlePictureCreationPayload(BaseModel):
-    name: str
-    extension: str
-    content: bytes
-    description: str | None = None
-    tags: list[str] = Field(default_factory=list, serialization_alias="tags_name")
