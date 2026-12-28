@@ -2,6 +2,27 @@
 
 ---
 
+## Unreleased
+
+### Changed
+- The wiki topics, articles and pictures are identified by their slug in the database too,
+  rather than by their name: two articles of a topic, or two pictures of an article, whose
+  names give the same slug can no longer coexist. The migration script numbers the existing
+  duplicates (#538)
+- **Breaking**: the content of the wiki articles and the topic templates are stored in the
+  database rather than in files. The topics and articles no longer return a "path", and
+  the article route returns its "content" (#538)
+- **Breaking**: the wiki articles keep their past versions in full rather than as diffs. The
+  "history" route only returns the past versions, not the current one, and no longer
+  returns a "modification_type" (#538)
+- The migration script doesn't import the existing wiki: the articles are kept with an empty
+  content, without their template nor their history, and the pictures are no longer linked
+  to their file. The former files are left untouched in the wiki directory (#538)
+- The wiki pictures are stored under the hash of their content (#538)
+- The wiki text files uploaded are limited to 32 kB instead of 10 MB (#538)
+
+---
+
 ## 0.13.0 — 2026-12-26
 _Contracts: gaia ↔ ouranos-core v2, clients ↔ ouranos-core REST v3, Socket.IO v2_
 
