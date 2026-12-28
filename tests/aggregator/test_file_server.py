@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import asyncio
+import socket
 import time
 from datetime import datetime, timezone
 from pathlib import Path
@@ -137,6 +138,39 @@ class TestFileServerLifecycle:
         file_server._server_needed = False
         await file_server.start()
         # The server was not actually started
+        assert file_server.started is False
+
+    async def test_start_failure_port_in_use(self, file_server: FileServer):
+        """A port already in use raises a regular error, and only until it is freed.
+
+        uvicorn calls `sys.exit()` when it cannot bind its port. Left as is, the
+        `SystemExit` stops the event loop, and the whole of Ouranos with it.
+        """
+        config = file_server.server.config
+        with socket.create_server((config.host, config.port)):
+            with pytest.raises(RuntimeError, match="could not start"):
+                await asyncio.wait_for(file_server.start(), timeout=5)
+        assert file_server.started is False
+
+        # The failure left nothing behind that prevents a later start
+        await asyncio.wait_for(file_server.start(), timeout=5)
+        assert file_server.started is True
+        await file_server.stop()
+
+    async def test_start_failure_serve_raises(
+            self,
+            file_server: FileServer,
+            monkeypatch: pytest.MonkeyPatch,
+    ):
+        """An error raised by uvicorn is passed on, rather than waiting forever
+        for a server that will never be started."""
+        async def failing_serve() -> None:
+            raise ValueError("Serve failed")
+
+        monkeypatch.setattr(file_server.server, "serve", failing_serve)
+
+        with pytest.raises(ValueError, match="Serve failed"):
+            await asyncio.wait_for(file_server.start(), timeout=5)
         assert file_server.started is False
 
 
