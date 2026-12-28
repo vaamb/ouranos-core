@@ -89,7 +89,7 @@ class Role(Base):
     permissions: Mapped[int] = mapped_column()
 
     # relationship
-    users: Mapped[list["User"]] = relationship(back_populates="role")
+    users: Mapped[list[User]] = relationship(back_populates="role")
 
     def __init__(self, **kwargs):
         super(Role, self).__init__(**kwargs)
@@ -266,10 +266,10 @@ class User(Base, UserMixin):
     telegram_id: Mapped[Optional[int]] = mapped_column(unique=True)
 
     # relationship
-    role: Mapped["Role"] = relationship(back_populates="users", lazy="selectin")
-    recap_channels: Mapped[list["CommunicationChannel"]] = relationship(
+    role: Mapped[Role] = relationship(back_populates="users", lazy="selectin")
+    recap_channels: Mapped[list[CommunicationChannel]] = relationship(
         back_populates="users", secondary=AssociationUserRecap.__table__)
-    calendar: Mapped[list["CalendarEvent"]] = relationship(back_populates="user")
+    calendar: Mapped[list[CalendarEvent]] = relationship(back_populates="user")
 
     # ---------------------------------------------------------------------------
     #   Methods to override the Mixin default
@@ -1066,7 +1066,7 @@ class CalendarEvent(Base):
     active: Mapped[bool] = mapped_column(default=True)
 
     # relationship
-    user: Mapped[list["User"]] = relationship(back_populates="calendar")
+    user: Mapped[User] = relationship(back_populates="calendar")
 
     @classmethod
     def _filter_by_visibility(
