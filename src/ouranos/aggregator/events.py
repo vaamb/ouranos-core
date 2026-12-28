@@ -3,6 +3,7 @@ from __future__ import annotations
 from datetime import datetime, timezone
 from functools import wraps
 import logging
+from pathlib import Path
 import sys
 from types import FunctionType
 import typing as t
@@ -10,27 +11,28 @@ from typing import (
     Any, Awaitable, Callable, cast, NamedTuple, Type, TypeAlias, TypedDict, TypeVar)
 from uuid import UUID
 
-from anyio import Path as ioPath
-from anyio.to_thread import run_sync
 from pydantic import RootModel, ValidationError
 from sqlalchemy import delete, select, update
+from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from dispatcher import AsyncDispatcher, AsyncEventHandler
 import gaia_validators as gv
 from gaia_validators import EMPTY
-from gaia_validators.image import SerializableImage, SerializableImagePayload
+from gaia_validators.image import SerializableImagePayload
 
 from ouranos import current_app, db
+from ouranos.aggregator.camera_picture import (
+    InvalidPictureError, save_camera_picture, UpdatedPictures)
 from ouranos.core.config.consts import TOKEN_SUBS
 from ouranos.core.database.models.abc import UpsertCRUDMixin
 from ouranos.core.database.models.app import ServiceName
 from ouranos.core.database.models.gaia import (
-    ActuatorRecord, ActuatorState, CameraPicture, Chaos, ClimateParameter,
-    CrudRequest, Ecosystem, Engine, Hardware, NycthemeralCycle, Place, Plant,
-    SensorAlarm, SensorDataRecord, SensorDataCache, WeatherEvent)
+    ActuatorRecord, ActuatorState, Chaos, ClimateParameter, CrudRequest,
+    Ecosystem, Engine, Hardware, NycthemeralCycle, Place, Plant, SensorAlarm,
+    SensorDataRecord, SensorDataCache, WeatherEvent)
 from ouranos.core.exceptions import NotRegisteredError
-from ouranos.core.utils import format_error, humanize_list, Tokenizer, validate_uid
+from ouranos.core.utils import format_error, humanize_list, Tokenizer
 
 if sys.version_info < (3, 13):
     from typing_extensions import deprecated
@@ -161,7 +163,7 @@ class GaiaEvents(AsyncEventHandler):
         self._internal_dispatcher: AsyncDispatcher | None = None
         self._stream_dispatcher: AsyncDispatcher | None = None
         self._sensor_alarms: set[SensorAlarmTpl] = set()
-        self.camera_dir: ioPath = ioPath(current_app.static_dir) / "camera_stream"
+        self.camera_dir: Path = Path(current_app.static_dir) / "camera_stream"
 
     # ---------------------------------------------------------------------------
     #   Utility
@@ -1223,49 +1225,26 @@ class GaiaEvents(AsyncEventHandler):
         self.logger.debug(f"Received picture arrays from '{engine_uid}'")
         images = SerializableImagePayload.deserialize(data)
         ecosystem_uid = images.uid
-        # Validate the uids format so an attacker cannot write jpeg files in
-        # arbitrary places
-        validate_uid(ecosystem_uid, length=8)
-        data_to_dispatch = {
+        data_to_dispatch: UpdatedPictures = {
             "ecosystem_uid": ecosystem_uid,
             "updated_pictures": [],
         }
-        async with db.scoped_session() as session:
-            dir_path = self.camera_dir / f"{ecosystem_uid}"
-            if not await dir_path.exists():
-                await dir_path.mkdir(parents=True, exist_ok=True)
-            for image in images.data:
-                image: SerializableImage
-                # Get information
-                camera_uid = image.metadata.pop("camera_uid")
-                validate_uid(camera_uid)
-                timestamp = datetime.fromisoformat(image.metadata.pop("timestamp"))
-                abs_path = dir_path / f"{camera_uid}.jpeg"
-                rel_path = abs_path.relative_to(current_app.static_dir)
-                # Save image info
-                await CameraPicture.update_or_create(
-                    session,
-                    ecosystem_uid=ecosystem_uid,
-                    camera_uid=camera_uid,
-                    values={
-                        "path": str(rel_path),
-                        "dimension": image.shape,
-                        "depth": image.depth,
-                        "timestamp": timestamp,
-                        "other_metadata": image.metadata,
-                    }
-                )
-                # Save image
-                if image.is_compressed:
-                    image = image.uncompress()
-                await run_sync(image.write, abs_path)
-                # Add to dispatch
-                data_to_dispatch["updated_pictures"].append({
-                    "camera_uid": camera_uid,
-                    "path": str(rel_path),
-                    "timestamp": timestamp,
-                })
+        for index, image in enumerate(images.data, start=1):
+            try:
+                # One transaction per picture, so a bad one doesn't roll back
+                # the others
+                async with db.scoped_session() as session:
+                    updated_picture = await save_camera_picture(
+                        session, ecosystem_uid, image, self.camera_dir)
+            except (InvalidPictureError, OSError, SQLAlchemyError) as e:
+                self.logger.error(
+                    f"Skipped picture {index}/{len(images.data)} of ecosystem "
+                    f"{ecosystem_uid!r}. {format_error(e)}", exc_info=e)
+                continue
+            data_to_dispatch["updated_pictures"].append(updated_picture)
+        if not data_to_dispatch["updated_pictures"]:
+            return
         # Dispatch
         await self.internal_dispatcher.emit(
-            "picture_arrays", data=data_to_dispatch,
+            "picture_arrays", data=data_to_dispatch,  # ty: ignore[invalid-argument-type]  # TypedDict vs dict
             namespace="application-internal", ttl=10)

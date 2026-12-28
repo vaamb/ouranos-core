@@ -19,6 +19,7 @@ from gaia_validators.image import SerializableImage, SerializableImagePayload
 from sqlalchemy_wrapper import AsyncSQLAlchemyWrapper
 
 from ouranos import current_app
+from ouranos.aggregator.camera_picture import _write_image
 from ouranos.aggregator.file_server import FileServer
 from ouranos.core.config.consts import TOKEN_SUBS
 from ouranos.core.database.models.gaia import CameraPicture
@@ -221,6 +222,8 @@ class TestUploadCameraImage(HardwareAware):
         assert len(mock_internal_dispatcher.emit_store) == 1
         emitted = mock_internal_dispatcher.emit_store[0]
         assert emitted["event"] == "picture_arrays"
+        # The web server only listens to this namespace
+        assert emitted["namespace"] == "application-internal"
         assert emitted["data"]["ecosystem_uid"] == g_data.ecosystem_uid
         updated_pictures = emitted["data"]["updated_pictures"]
         assert len(updated_pictures) == 1
@@ -237,7 +240,8 @@ class TestUploadCameraImage(HardwareAware):
         timestamp = datetime.now(timezone.utc)
         image = make_image(timestamp=timestamp)
 
-        updated_picture = await file_server._process_image(image)
+        updated_picture = await file_server._process_image(
+            image.metadata.pop("ecosystem_uid"), image)
 
         camera_uid = g_data.camera_config["uid"]
         rel_path = f"camera_stream/{g_data.ecosystem_uid}/{camera_uid}.jpeg"
@@ -248,13 +252,13 @@ class TestUploadCameraImage(HardwareAware):
         }
         assert (Path(current_app.static_dir) / rel_path).exists()
 
-    def test_write_image_creates_directory(self, file_server: FileServer, tmp_path: Path):
+    def test_write_image_creates_directory(self, tmp_path: Path):
         """Test that the image writing helper creates missing parent directories."""
         image = make_image()
         path = tmp_path / "missing" / "subdir" / "image.jpeg"
         assert not path.parent.exists()
 
-        file_server._write_image(image, path)
+        _write_image(image, path)
 
         assert path.exists()
 
@@ -293,6 +297,86 @@ class TestUploadCameraImage(HardwareAware):
         assert response.status_code == 413
         assert response.json() == {"detail": "Image too large"}
 
+    @pytest.mark.parametrize("changes", [
+        {"ecosystem_uid": "../../ab"},
+        {"ecosystem_uid": None},
+        {"camera_uid": "../../../../evil"},
+        {"camera_uid": 42},
+        {"timestamp": "yesterday"},
+        {"timestamp": 42},
+        {"timestamp": "0001-01-01T00:00:00+14:00"},
+    ])
+    async def test_upload_camera_image_failure_metadata(
+            self,
+            mock_internal_dispatcher: MockAsyncDispatcher,
+            client: TestClient,
+            changes: dict,
+    ):
+        """Test that malformed uids and metadata are rejected before any write."""
+        image = make_image()
+        image.metadata.update(changes)
+        with patch("ouranos.aggregator.camera_picture._write_image") as mock_write:
+            response = client.post(
+                "/upload_camera_image",
+                content=bytes(image.serialize()),
+                headers={"token": camera_token()},
+            )
+        assert response.status_code == 400
+        assert response.text == "Invalid uid or metadata"
+        mock_write.assert_not_called()
+        assert len(mock_internal_dispatcher.emit_store) == 0
+
+    @pytest.mark.parametrize("key", ["ecosystem_uid", "camera_uid", "timestamp"])
+    async def test_upload_camera_image_failure_missing_metadata(
+            self,
+            client: TestClient,
+            key: str,
+    ):
+        """Test that each of the required metadata is indeed required."""
+        image = make_image()
+        del image.metadata[key]
+        response = client.post(
+            "/upload_camera_image",
+            content=bytes(image.serialize()),
+            headers={"token": camera_token()},
+        )
+        assert response.status_code == 400
+        assert response.text == "Invalid uid or metadata"
+
+    @pytest.mark.parametrize("route", ["/upload_camera_image", "/upload_camera_images"])
+    async def test_upload_camera_image_failure_payload(
+            self,
+            client: TestClient,
+            route: str,
+    ):
+        """Test that a payload which is not a serialized image is rejected."""
+        response = client.post(
+            route, content=b"not an image", headers={"token": camera_token()})
+        assert response.status_code == 400
+        assert response.text == "Invalid payload"
+
+    async def test_upload_camera_image_failure_corrupted(
+            self,
+            client: TestClient,
+            db: AsyncSQLAlchemyWrapper,
+    ):
+        """Test that an image that cannot be uncompressed is rejected and not logged."""
+        camera_uid = "corruptedCam0123"
+        image = make_image(camera_uid=camera_uid)
+        image.array = np.zeros(10, dtype=np.uint8)
+        image.format = ".jpeg"
+        response = client.post(
+            "/upload_camera_image",
+            content=bytes(image.serialize()),
+            headers={"token": camera_token()},
+        )
+        assert response.status_code == 400
+        assert response.text == "Invalid image"
+        async with db.scoped_session() as session:
+            picture = await CameraPicture.get(
+                session, ecosystem_uid=g_data.ecosystem_uid, camera_uid=camera_uid)
+        assert picture is None
+
     async def test_upload_camera_image_unknown(self, client: TestClient):
         """Test that an unknown ecosystem or camera is rejected with a 400."""
         image = make_image()
@@ -305,6 +389,7 @@ class TestUploadCameraImage(HardwareAware):
                 headers={"token": camera_token()},
             )
         assert response.status_code == 400
+        assert response.text == "Ecosystem or camera unknown"
 
 
 @pytest.mark.asyncio
@@ -343,8 +428,25 @@ class TestUploadCameraImages(HardwareAware):
         assert len(mock_internal_dispatcher.emit_store) == 1
         emitted = mock_internal_dispatcher.emit_store[0]
         assert emitted["event"] == "picture_arrays"
+        assert emitted["namespace"] == "application-internal"
         assert emitted["data"]["ecosystem_uid"] == g_data.ecosystem_uid
         assert len(emitted["data"]["updated_pictures"]) == 1
+
+    async def test_upload_camera_images_failure_wrong_ecosystem(
+            self,
+            mock_internal_dispatcher: MockAsyncDispatcher,
+            client: TestClient,
+    ):
+        """Test that a picture from another ecosystem than the payload's is rejected."""
+        payload = SerializableImagePayload(uid="otherUid", data=[make_image()])
+        response = client.post(
+            "/upload_camera_images",
+            content=bytes(payload.serialize()),
+            headers={"token": camera_token()},
+        )
+        assert response.status_code == 400
+        assert response.text == "Invalid uid or metadata"
+        assert len(mock_internal_dispatcher.emit_store) == 0
 
     async def test_upload_camera_images_no_token(self, client: TestClient):
         """Test that a missing token is rejected."""

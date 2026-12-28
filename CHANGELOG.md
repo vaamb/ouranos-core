@@ -66,6 +66,12 @@
 ### Development
 - Tests of the startup failures: the common resources are released or kept for the other
   functionalities, no worker process is left behind, and the aggregator's components start (#546)
+- The camera pictures uploaded through HTTP are dispatched to the web server, so the clients
+  are told about them as they are for the pictures sent through the message broker (#558)
+- Uploading a camera picture with a malformed payload, uid or metadata returns a 400 instead
+  of a 500 (#558)
+- A picture that can't be saved no longer makes the aggregator drop the other pictures sent
+  with it through the message broker (#558)
 
 ---
 
