@@ -58,34 +58,24 @@ async def create_ecosystem(
         ],
 ):
     ecosystem_dict = payload.model_dump()
-    try:
-        # Special case of dispatcher.emit as the ecosystem doesn't exist yet
-        dispatcher: AsyncDispatcher = DispatcherFactory.get("application-internal")
-        await dispatcher.emit(
-            event="crud",
-            data=gv.CrudPayload(
-                routing=gv.Route(
-                    engine_uid=ecosystem_dict["engine_uid"],
-                ),
-                action=gv.CrudAction.create,
-                target="ecosystem",
-                kwargs=ecosystem_dict,
-            ).model_dump(),  # ty: ignore[invalid-argument-type]  # TypedDict vs dict
-            namespace="aggregator-internal",
-        )
-        return (
-            f"Request to create the new ecosystem '{ecosystem_dict['name']}' "
-            f"successfully sent to engine '{ecosystem_dict['engine_uid']}'"
-        )
-    except Exception as e:
-        raise HTTPException(
-            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
-            detail=(
-                f"Failed to send ecosystem creation order to engine for "
-                f"ecosystem '{ecosystem_dict['name']}'. Error msg: "
-                f"`{e.__class__.__name__}: {e}`"
+    # Special case of dispatcher.emit as the ecosystem doesn't exist yet
+    dispatcher: AsyncDispatcher = DispatcherFactory.get("application-internal")
+    await dispatcher.emit(
+        event="crud",
+        data=gv.CrudPayload(
+            routing=gv.Route(
+                engine_uid=ecosystem_dict["engine_uid"],
             ),
-        )
+            action=gv.CrudAction.create,
+            target="ecosystem",
+            kwargs=ecosystem_dict,
+        ).model_dump(),  # ty: ignore[invalid-argument-type]  # TypedDict vs dict
+        namespace="aggregator-internal",
+    )
+    return (
+        f"Request to create the new ecosystem '{ecosystem_dict['name']}' "
+        f"successfully sent to engine '{ecosystem_dict['engine_uid']}'"
+    )
 
 
 @router.get("/u/{ecosystem_id}", response_model=EcosystemInfo)
@@ -118,22 +108,13 @@ async def update_ecosystem(
 ):
     ecosystem = await ecosystem_or_abort(session, ecosystem_uid)
     ecosystem_dict = payload.model_dump(exclude_defaults=True)
-    try:
-        await emit_crud_event(
-            ecosystem, gv.CrudAction.update, "ecosystem",
-            {"ecosystem_id": ecosystem.uid, **ecosystem_dict})
-        return (
-            f"Request to update the ecosystem '{ecosystem.name}' "
-            f"successfully sent to engine '{ecosystem.engine_uid}'"
-        )
-    except Exception as e:
-        raise HTTPException(
-            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
-            detail=(
-                f"Failed to send ecosystem creation order to engine for "
-                f"ecosystem '{ecosystem_uid}'. Error msg: `{e.__class__.__name__}: {e}`"
-            ),
-        )
+    await emit_crud_event(
+        ecosystem, gv.CrudAction.update, "ecosystem",
+        {"ecosystem_id": ecosystem.uid, **ecosystem_dict})
+    return (
+        f"Request to update the ecosystem '{ecosystem.name}' "
+        f"successfully sent to engine '{ecosystem.engine_uid}'"
+    )
 
 
 @router.delete("/u/{ecosystem_uid}",
@@ -144,22 +125,13 @@ async def delete_ecosystem(
         session: Annotated[AsyncSession, Depends(get_session)],
 ):
     ecosystem = await ecosystem_or_abort(session, ecosystem_uid)
-    try:
-        await emit_crud_event(
-            ecosystem, gv.CrudAction.delete, "ecosystem",
-            {"ecosystem_id": ecosystem.uid})
-        return (
-            f"Request to delete the ecosystem '{ecosystem.name}' "
-            f"successfully sent to engine '{ecosystem.engine_uid}'"
-        )
-    except Exception as e:
-        raise HTTPException(
-            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
-            detail=(
-                f"Failed to send delete order order ecosystem with uid "
-                f"'{ecosystem_uid}'. Error msg: `{e.__class__.__name__}: {e}`"
-            ),
-        )
+    await emit_crud_event(
+        ecosystem, gv.CrudAction.delete, "ecosystem",
+        {"ecosystem_id": ecosystem.uid})
+    return (
+        f"Request to delete the ecosystem '{ecosystem.name}' "
+        f"successfully sent to engine '{ecosystem.engine_uid}'"
+    )
 
 
 # ------------------------------------------------------------------------------
@@ -215,22 +187,12 @@ async def update_ecosystem_management(
 ):
     ecosystem = await ecosystem_or_abort(session, ecosystem_uid)
     management_dict = payload.model_dump(exclude_defaults=True)
-    try:
-        await emit_crud_event(
-            ecosystem, gv.CrudAction.update, "management", management_dict)
-        return (
-            f"Request to update the ecosystem '{ecosystem.name}'\' management "
-            f"successfully sent to engine '{ecosystem.engine_uid}'",
-        )
-    except Exception as e:
-        raise HTTPException(
-            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
-            detail=(
-                f"Failed to send ecosystem' management update order to engine "
-                f"for ecosystem '{ecosystem_uid}'. Error msg: "
-                f"`{e.__class__.__name__}: {e}`"
-            ),
-        )
+    await emit_crud_event(
+        ecosystem, gv.CrudAction.update, "management", management_dict)
+    return (
+        f"Request to update the ecosystem '{ecosystem.name}'\' management "
+        f"successfully sent to engine '{ecosystem.engine_uid}'",
+    )
 
 
 # ------------------------------------------------------------------------------
@@ -294,19 +256,9 @@ async def update_ecosystem_lighting(
 ):
     ecosystem = await ecosystem_or_abort(session, ecosystem_uid)
     lighting_dict = payload.model_dump(exclude_defaults=True)
-    try:
-        await emit_crud_event(
-            ecosystem, gv.CrudAction.update, "nycthemeral_config", lighting_dict)
-        return (
-            f"Request to update the ecosystem '{ecosystem.name}'\' lighting "
-            f"successfully sent to engine '{ecosystem.engine_uid}'"
-        )
-    except Exception as e:
-        raise HTTPException(
-            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
-            detail=(
-                f"Failed to send ecosystem' lighting update order to engine "
-                f"for ecosystem '{ecosystem_uid}'. Error msg: `{e.__class__.__name__}: "
-                f"{e}`"
-            ),
-        )
+    await emit_crud_event(
+        ecosystem, gv.CrudAction.update, "nycthemeral_config", lighting_dict)
+    return (
+        f"Request to update the ecosystem '{ecosystem.name}'\' lighting "
+        f"successfully sent to engine '{ecosystem.engine_uid}'"
+    )

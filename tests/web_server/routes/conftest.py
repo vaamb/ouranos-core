@@ -52,6 +52,13 @@ def client_admin(client: TestClient):
     return client
 
 
+@pytest.fixture(scope="function")
+def client_operator_no_raise(app: FastAPI):
+    # Returns the 500 responses rather than raising the unhandled exceptions
+    return TestClient(
+        app, raise_server_exceptions=False, cookies=get_user_cookie(operator.id))
+
+
 @pytest.fixture(scope="package")
 def mock_dispatcher_module():
     mock_dispatcher = MockAsyncDispatcher("application-internal")

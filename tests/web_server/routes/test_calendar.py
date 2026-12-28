@@ -148,6 +148,11 @@ class TestEventUpdate(EventsAware, ServicesEnabled, UsersAware):
         )
         assert response.status_code == 404
 
+    def test_update_failure_payload(self, client_user: TestClient):
+        # There is nothing to update
+        response = client_user.put("/api/app/services/calendar/u/1", json={})
+        assert response.status_code == 422
+
     async def test_update_success(
             self,
             client_user: TestClient,

@@ -118,23 +118,12 @@ async def create_hardware(
 ):
     ecosystem = await ecosystem_or_abort(session, ecosystem_uid)
     hardware_dict = payload.model_dump()
-    try:
-
-        await emit_crud_event(
-            ecosystem, gv.CrudAction.create, "hardware", hardware_dict)
-        return (
-            f"Request to create the new hardware '{hardware_dict['name']}' "
-            f"successfully sent to engine '{ecosystem.engine_uid}'"
-        )
-    except Exception as e:
-        raise HTTPException(
-            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
-            detail=(
-                f"Failed to send hardware creation order to engine for "
-                f"hardware '{hardware_dict['name']}'. Error msg: "
-                f"`{e.__class__.__name__}: {e}`"
-            ),
-        )
+    await emit_crud_event(
+        ecosystem, gv.CrudAction.create, "hardware", hardware_dict)
+    return (
+        f"Request to create the new hardware '{hardware_dict['name']}' "
+        f"successfully sent to engine '{ecosystem.engine_uid}'"
+    )
 
 
 @router.get("/u/{ecosystem_uid}/hardware/u/{hardware_uid}", response_model=HardwareInfo)
@@ -164,22 +153,12 @@ async def update_hardware(
     hardware = await hardware_or_abort(session, hardware_uid)
     hardware_dict = payload.model_dump(exclude_defaults=True)
     hardware_dict["uid"] = hardware_uid
-    try:
-        await emit_crud_event(
-            ecosystem, gv.CrudAction.update, "hardware", hardware_dict)
-        return (
-            f"Request to update the hardware '{hardware.name}' "
-            f"successfully sent to engine '{ecosystem.engine_uid}'"
-        )
-    except Exception as e:
-        raise HTTPException(
-            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
-            detail=(
-                f"Failed to send hardware update order to engine "
-                f"for hardware '{ecosystem_uid}'. Error msg: `{e.__class__.__name__}: "
-                f"{e}`"
-            ),
-        )
+    await emit_crud_event(
+        ecosystem, gv.CrudAction.update, "hardware", hardware_dict)
+    return (
+        f"Request to update the hardware '{hardware.name}' "
+        f"successfully sent to engine '{ecosystem.engine_uid}'"
+    )
 
 
 @router.delete("/u/{ecosystem_uid}/hardware/u/{hardware_uid}",
@@ -192,18 +171,9 @@ async def delete_hardware(
 ):
     ecosystem = await ecosystem_or_abort(session, ecosystem_uid)
     hardware = await hardware_or_abort(session, hardware_uid)
-    try:
-        await emit_crud_event(
-            ecosystem, gv.CrudAction.delete, "hardware", {"uid": hardware_uid})
-        return (
-            f"Request to delete the hardware '{hardware.name}' "
-                f"successfully sent to engine '{ecosystem.engine_uid}'"
-        )
-    except Exception as e:
-        raise HTTPException(
-            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
-            detail=(
-                f"Failed to send delete order for hardware with uid '{hardware_uid}'. "
-                f"Error msg: `{e.__class__.__name__}: {e}`"
-            ),
-        )
+    await emit_crud_event(
+        ecosystem, gv.CrudAction.delete, "hardware", {"uid": hardware_uid})
+    return (
+        f"Request to delete the hardware '{hardware.name}' "
+            f"successfully sent to engine '{ecosystem.engine_uid}'"
+    )

@@ -38,6 +38,11 @@
 ### Fixed
 - Updating the measures or groups of a hardware, or the hardware of a plant, through their
   model no longer fails when the database holds several of them (#540)
+- The API routes no longer report every unexpected failure as a 422 error whose detail
+  holds the text of the exception, SQL statement included. They now return a generic 500,
+  and the exception is logged. The actual client errors remain 422, with a clearer message
+- Turning an actuator with a countdown too long to be handled is rejected before the
+  instruction is sent to Gaia, rather than after
 
 ---
 

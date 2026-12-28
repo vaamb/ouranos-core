@@ -120,27 +120,23 @@ async def turn_actuator(
     instruction_dict = payload.model_dump()
     mode: gv.ActuatorModePayload = instruction_dict["mode"]
     countdown = instruction_dict["countdown"]
-    try:
-        dispatcher: AsyncDispatcher = DispatcherFactory.get("application-internal")
-        await ecosystem.turn_actuator(
-            dispatcher, actuator_group, mode, countdown)
-        if countdown:
+    if countdown:
+        try:
             humanized_countdown = humanize.time.precisedelta(
                 timedelta(seconds=countdown), minimum_unit="seconds",
                 format="%0.0f")
-            extra = f" in {humanized_countdown}"
-        else:
-            extra = ""
-        return (
-            f"Request to turn {ecosystem.name}'s {actuator_group} "
-            f"actuator to mode '{mode.name}'{extra} successfully sent."
-        )
-    except Exception as e:
-        raise HTTPException(
-            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
-            detail=(
-                f"Failed to request ecosystem ''{ecosystem_uid}' to turn its "
-                f"{actuator_group} actuator to mode '{mode}'. "
-                f"Error msg: `{e.__class__.__name__}: {e}`"
-            ),
-        )
+        except OverflowError:
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+                detail="The countdown is too long"
+            )
+        extra = f" in {humanized_countdown}"
+    else:
+        extra = ""
+    dispatcher: AsyncDispatcher = DispatcherFactory.get("application-internal")
+    await ecosystem.turn_actuator(
+        dispatcher, actuator_group, mode, countdown)
+    return (
+        f"Request to turn {ecosystem.name}'s {actuator_group} "
+        f"actuator to mode '{mode.name}'{extra} successfully sent."
+    )
