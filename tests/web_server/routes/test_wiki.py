@@ -269,6 +269,7 @@ class TestWikiArticles(ServicesEnabled, UsersAware, WikiAware):
         async with db.scoped_session() as session:
             article = await WikiArticle.get(
                 session, topic_slug=wiki_topic_slug, slug=slug)
+            assert article is not None
             assert article.name == name
             assert content == article.content
 
@@ -286,6 +287,7 @@ class TestWikiArticles(ServicesEnabled, UsersAware, WikiAware):
         data = json.loads(response.text)
         assert data["topic"] == wiki_topic_name
         assert data["name"] == wiki_article_name
+        assert data["content"] == wiki_article_content
 
     async def test_update_failure_anon(self, client: TestClient):
         response = client.put(

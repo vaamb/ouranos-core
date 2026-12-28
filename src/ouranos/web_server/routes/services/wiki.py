@@ -17,8 +17,8 @@ from ouranos.web_server.auth import get_current_user, is_operator
 from ouranos.web_server.dependencies import get_session
 from ouranos.web_server.routes.services.utils import service_enabled
 from ouranos.web_server.validate.wiki import (
-    WikiArticleInfo, WikiArticleVersionInfo, WikiArticleCreationPayload,
-    WikiArticleUpdatePayload,
+    WikiArticleContent,  WikiArticleInfo, WikiArticleVersionInfo,
+    WikiArticleCreationPayload, WikiArticleUpdatePayload,
     WikiArticlePictureInfo, WikiArticlePictureCreationPayload,
     WikiTagCreationPayload, WikiTagInfo, WikiTagUpdatePayload,
     WikiTopicCreationPayload, WikiTopicInfo, WikiTopicTemplatePayload,
@@ -420,7 +420,7 @@ async def upload_article(
 
 
 @router.get("/topics/u/{topic_slug}/u/{article_slug}",
-            response_model=WikiArticleInfo)
+            response_model=WikiArticleContent)
 async def get_article(
         topic_slug: topic_slug_annotation,
         article_slug: article_slug_annotation,

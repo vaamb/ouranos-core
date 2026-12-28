@@ -82,6 +82,10 @@ class WikiArticleInfo(BaseModel):
         return values
 
 
+class WikiArticleContent(WikiArticleInfo):
+    content: str
+
+
 class WikiArticleCreationPayload(BaseModel):
     # topic is provided by the route
     name: str
