@@ -1641,6 +1641,7 @@ class WikiArticle(Base, WikiTagged, UpsertCRUDMixin, WikiObject):
             )
             values["version"] = article.version + 1
         values["author_id"] = author_id
+        values["timestamp"] = datetime.now(timezone.utc)
         await super().update(session, values=values, **lookup_keys)
         if tags_name:
             article = await cls.get(session, topic_slug=topic_slug, slug=slug)
