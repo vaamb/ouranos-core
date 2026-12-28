@@ -359,6 +359,37 @@ class TestStartInitializationDataExchange(EngineAware):
 
 
 @pytest.mark.asyncio
+class TestForgottenEngine(EcosystemAware):
+    async def test_registration_restores_engine(
+            self,
+            events_handler: GaiaEvents,
+            db: AsyncSQLAlchemyWrapper,
+    ):
+        """An engine removed by a user, and its ecosystems, are back in config once
+        the engine connects again."""
+        async with db.scoped_session() as session:
+            await Ecosystem.update(
+                session, uid=g_data.ecosystem_uid, values={"in_config": False})
+            await Engine.update(
+                session, uid=g_data.engine_uid, values={"in_config": False})
+
+        payload = gv.EnginePayload(
+            engine_uid=g_data.engine_uid,
+            address=g_data.ip_address,
+            contract_version=current_app.config["GAIA_CONTRACT"]
+        ).model_dump()
+        await events_handler.on_register_engine(g_data.engine_sid, payload)
+        await events_handler.on_base_info(
+            g_data.engine_sid, [g_data.base_info_payload])
+
+        async with db.scoped_session() as session:
+            engine = await Engine.get(session, uid=g_data.engine_uid)
+            assert engine.in_config
+            ecosystem = await Ecosystem.get(session, uid=g_data.ecosystem_uid)
+            assert ecosystem.in_config
+
+
+@pytest.mark.asyncio
 class TestInitializationDataExchange(EcosystemAware):
     async def test_on_management(
             self,

@@ -8,7 +8,7 @@ from sqlalchemy_wrapper import AsyncSQLAlchemyWrapper
 import gaia_validators as gv
 
 from ouranos import json
-from ouranos.core.database.models.gaia import CrudRequest, Engine
+from ouranos.core.database.models.gaia import CrudRequest, Ecosystem, Engine
 
 import tests.data.gaia as g_data
 from tests.class_fixtures import EcosystemAware, EngineAware, UsersAware
@@ -78,13 +78,52 @@ class TestEngineUnique(EngineAware, UsersAware):
         response = client_operator.delete("/api/gaia/engine/u/wrong_id")
         assert response.status_code == 404
 
-    def test_delete_success(self, client_operator: TestClient):
+
+@pytest.mark.asyncio
+class TestEngineDelete(EcosystemAware, UsersAware):
+    @pytest.mark.parametrize("ids", ["", "engines_id=recent", "engines_id=connected"])
+    def test_get_multiple_before(self, client: TestClient, ids: str):
+        # This also fills the caches, which the deletion needs to clear
+        response = client.get(f"/api/gaia/engine?{ids}")
+        assert len(json.loads(response.text)) == 1
+        response = client.get("/api/gaia/ecosystem?ecosystems_id=recent")
+        assert len(json.loads(response.text)) == 1
+
+    async def test_delete_success(
+            self,
+            client_operator: TestClient,
+            db: AsyncSQLAlchemyWrapper,
+    ):
+        """The engine is forgotten rather than deleted: it and its ecosystems are
+        hidden, but their data are kept."""
         response = client_operator.delete(f"/api/gaia/engine/u/{g_data.engine_uid}")
         assert response.status_code == 202
 
-        # The engine is now gone
+        # They are omitted by default ...
+        for url in (
+                "/api/gaia/engine",
+                "/api/gaia/engine?engines_id=recent",
+                "/api/gaia/engine?engines_id=connected",
+                f"/api/gaia/engine?engines_id={g_data.engine_uid}",
+                "/api/gaia/ecosystem?ecosystems_id=recent",
+                "/api/gaia/ecosystem?in_config=true",
+        ):
+            response = client_operator.get(url)
+            assert json.loads(response.text) == [], url
+
+        # ... but still available when asked for
+        response = client_operator.get("/api/gaia/engine?in_config=false")
+        engine, = json.loads(response.text)
+        assert engine["uid"] == g_data.engine_uid
         response = client_operator.get(f"/api/gaia/engine/u/{g_data.engine_uid}")
-        assert response.status_code == 404
+        assert response.status_code == 200
+        engine = json.loads(response.text)
+        assert engine["in_config"] is False
+        assert engine["ecosystems"] == []
+
+        async with db.scoped_session() as session:
+            ecosystem = await Ecosystem.get(session, uid=g_data.ecosystem_uid)
+            assert ecosystem.in_config is False
 
 
 @pytest.mark.asyncio
