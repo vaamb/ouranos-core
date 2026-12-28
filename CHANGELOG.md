@@ -32,6 +32,10 @@
   actual pictures. Use the "upload_file" route instead (#539)
 - **Breaking**: SVG pictures can no longer be uploaded to the wiki (#539)
 
+### Fixed
+- Updating the measures or groups of a hardware, or the hardware of a plant, through their
+  model no longer fails when the database holds several of them (#540)
+
 ---
 
 ## 0.13.0 — 2026-12-26

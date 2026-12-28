@@ -925,16 +925,17 @@ class Service(Base, CachedCRUDMixin):
         return current_app.config["LOG_TO_DB"]
 
     @classmethod
-    async def update(
+    async def update(  # ty: ignore[incompatible-method-override]
             cls,
             session: AsyncSession,
             /,
             values: dict,
-            **lookup_keys: lookup_keys_type,
+            *,
+            name: ServiceName | str,
     ) -> None:
-        service_name: ServiceName = safe_enum_from_name(ServiceName, lookup_keys["name"])  #ty: ignore[invalid-argument-type]
+        service_name: ServiceName = safe_enum_from_name(ServiceName, name)
         cls._check_requirements(service_name, values.get("status", False))
-        await super().update(session, values=values, **lookup_keys)
+        await super().update(session, values=values, name=name)
 
     @classmethod
     async def update_multiple(
@@ -1304,17 +1305,18 @@ class WikiTag(Base, UpsertCRUDMixin, AsyncAttrs):
         back_populates="tags", secondary=AssociationWikiTagPicture.__table__)
 
     @classmethod
-    async def create(
+    async def create(  # ty: ignore[incompatible-method-override]
             cls,
             session: AsyncSession,
             /,
             values: dict | None = None,
             _on_conflict_do: on_conflict_opt = None,
-            **lookup_keys: lookup_keys_type,
+            *,
+            name: str,
     ) -> None:
-        lookup_keys["slug"] = slugify(lookup_keys["name"])
         await super().create(
-            session, values=values, _on_conflict_do=_on_conflict_do,**lookup_keys)
+            session, values=values, _on_conflict_do=_on_conflict_do,
+            name=name, slug=slugify(name))
 
     @classmethod
     async def create_multiple(
@@ -1551,11 +1553,13 @@ class WikiArticle(Base, WikiTagged, UpsertCRUDMixin, WikiObject):
             values: dict,  # Must contain "content": str
             author_id: int,
             _on_conflict_do: on_conflict_opt = None,
-            **lookup_keys: lookup_keys_type,  # Must contain "topic_slug": str and "name": str
+            *,
+            topic_slug: str,
+            name: str,
     ) -> None:
-        lookup_keys, values = cls.inject_slug(lookup_keys, values)
+        lookup_keys, values = cls.inject_slug({"name": name}, values)
+        slug: str = lookup_keys["slug"]
         # Verify topic slug
-        topic_slug = lookup_keys["topic_slug"]
         topic = await WikiTopic.get(session, slug=topic_slug)
         if topic is None:
             raise WikiArticleNotFound
@@ -1563,9 +1567,10 @@ class WikiArticle(Base, WikiTagged, UpsertCRUDMixin, WikiObject):
         values["author_id"] = author_id
         tags_name: list[str] = values.pop("tags_name", [])
         await super().create(
-            session, values=values, _on_conflict_do=_on_conflict_do, **lookup_keys)
+            session, values=values, _on_conflict_do=_on_conflict_do,
+            topic_slug=topic_slug, slug=slug)
         if tags_name:
-            article = await cls.get(session, topic_slug=topic_slug, slug=lookup_keys["slug"])
+            article = await cls.get(session, topic_slug=topic_slug, slug=slug)
             # Article can't be None as it was created just before
             assert article is not None
             await article.attach_tags(
@@ -1612,11 +1617,11 @@ class WikiArticle(Base, WikiTagged, UpsertCRUDMixin, WikiObject):
             /,
             values: dict,
             author_id: int,
-            **lookup_keys: lookup_keys_type,  # Must contain "topic_slug": str and "slug": str
+            *,
+            topic_slug: str,
+            slug: str,
     ) -> None:
         # Get the original article
-        topic_slug = lookup_keys["topic_slug"]
-        slug = lookup_keys["slug"]
         article = await cls.get(session, topic_slug=topic_slug, slug=slug)
         if not article:
             raise WikiArticleNotFound
@@ -1638,7 +1643,8 @@ class WikiArticle(Base, WikiTagged, UpsertCRUDMixin, WikiObject):
             values["version"] = article.version + 1
         values["author_id"] = author_id
         values["timestamp"] = datetime.now(timezone.utc)
-        await super().update(session, values=values, **lookup_keys)
+        await super().update(
+            session, values=values, topic_slug=topic_slug, slug=slug)
         if tags_name:
             article = await cls.get(session, topic_slug=topic_slug, slug=slug)
             # Article shouldn't be None as it was updated just before
@@ -1652,10 +1658,10 @@ class WikiArticle(Base, WikiTagged, UpsertCRUDMixin, WikiObject):
             session: AsyncSession,
             /,
             author_id: int,
-            **lookup_keys: lookup_keys_type,
+            *,
+            topic_slug: str,
+            slug: str,
     ) -> None:
-        topic_slug = lookup_keys["topic_slug"]
-        slug = lookup_keys["slug"]
         # Mark the article as inactive
         try:
             await super().update(
