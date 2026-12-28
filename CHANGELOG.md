@@ -26,6 +26,9 @@
 - The type of the wiki pictures uploaded is checked from their content, not only from their
   extension (#539)
 - The wiki text files uploaded are limited to 32 kB instead of 10 MB (#538)
+- Deleting an engine now hides it and its ecosystems instead of deleting it and leaving its
+  data orphaned. They are back once the engine connects again. The "engine" route omits the
+  hidden engines unless `in_config` is set to `false` (with its migration script) (#542)
 
 ### Removed
 - **Breaking**: the route creating a wiki picture from a JSON payload, which couldn't receive
