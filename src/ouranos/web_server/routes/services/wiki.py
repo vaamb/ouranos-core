@@ -36,6 +36,10 @@ router = APIRouter(
 )
 
 
+topic_slug_annotation = Annotated[str, Path(description="The slug of the topic")]
+article_slug_annotation = Annotated[str, Path(description="The slug of the article")]
+picture_slug_annotation = Annotated[str, Path(description="The slug of the picture")]
+
 async def topic_or_abort(
         session: AsyncSession,
         slug: str,
@@ -187,7 +191,7 @@ async def create_topic(
             response_model=WikiTopicInfo)
 async def get_topic(
         *,
-        topic_slug: Annotated[str, Path(description="The name of the topic")],
+        topic_slug: topic_slug_annotation,
         session: Annotated[AsyncSession, Depends(get_session)],
 ):
     topic = await topic_or_abort(session, slug=topic_slug)
@@ -197,7 +201,7 @@ async def get_topic(
 @router.put("/topics/u/{topic_slug}",
                dependencies=[Depends(is_operator)])
 async def update_topic(
-        topic_slug: Annotated[str, Path(description="The name of the topic")],
+        topic_slug: topic_slug_annotation,
         payload: Annotated[
             WikiTopicUpdatePayload,
             Body(description="The topic updated information"),
@@ -226,7 +230,7 @@ async def update_topic(
 @router.delete("/topics/u/{topic_slug}",
                dependencies=[Depends(is_operator)])
 async def delete_topic(
-        topic_slug: Annotated[str, Path(description="The name of the topic")],
+        topic_slug: topic_slug_annotation,
         session: Annotated[AsyncSession, Depends(get_session)],
 ):
     await topic_or_abort(session, slug=topic_slug)
@@ -247,7 +251,7 @@ async def delete_topic(
             response_model=list[WikiArticleInfo])
 async def get_topic_articles(
         *,
-        topic_slug: Annotated[str, Path(description="The name of the topic")],
+        topic_slug: topic_slug_annotation,
         tags: Annotated[
             list[str] | None,
             Query(description="The tags of the articles"),
@@ -269,7 +273,7 @@ async def get_topic_articles(
 @router.get("/topics/u/{topic_slug}/template",
             response_model=str)
 async def get_topic_template(
-        topic_slug: Annotated[str, Path(description="The name of the topic")],
+        topic_slug: topic_slug_annotation,
         session: Annotated[AsyncSession, Depends(get_session)],
 ):
     topic = await topic_or_abort(session, slug=topic_slug)
@@ -284,7 +288,7 @@ async def get_topic_template(
 @router.post("/topics/u/{topic_slug}/template",
              dependencies=[Depends(is_operator)])
 async def create_topic_template(
-        topic_slug: Annotated[str, Path(description="The name of the topic")],
+        topic_slug: topic_slug_annotation,
         payload: Annotated[
             WikiTopicTemplatePayload,
             Body(description="The new topic template"),
@@ -308,7 +312,7 @@ async def create_topic_template(
 @router.post("/topics/u/{topic_slug}/template/upload_file",
              dependencies=[Depends(is_operator)])
 async def upload_topic_template(
-        topic_slug: Annotated[str, Path(description="The name of the topic")],
+        topic_slug: topic_slug_annotation,
         file: UploadFile,
         session: Annotated[AsyncSession, Depends(get_session)],
 ):
@@ -335,7 +339,7 @@ async def upload_topic_template(
 @router.post("/topics/u/{topic_slug}/u",
              dependencies=[Depends(is_operator)])
 async def create_article(
-        topic_slug: Annotated[str, Path(description="The name of the topic")],
+        topic_slug: topic_slug_annotation,
         payload: Annotated[
             WikiArticleCreationPayload,
             Body(description="The new article"),
@@ -369,7 +373,7 @@ async def create_article(
              dependencies=[Depends(is_operator)])
 async def upload_article(
         *,
-        topic_slug: Annotated[str, Path(description="The name of the topic")],
+        topic_slug: topic_slug_annotation,
         name: Annotated[str | None, Form()] = None,
         description: Annotated[str | None, Form()] = None,
         tags: Annotated[list[str] | None, Form()] = None,
@@ -418,8 +422,8 @@ async def upload_article(
 @router.get("/topics/u/{topic_slug}/u/{article_slug}",
             response_model=WikiArticleInfo)
 async def get_article(
-        topic_slug: Annotated[str, Path(description="The name of the topic")],
-        article_slug: Annotated[str, Path(description="The name of the article")],
+        topic_slug: topic_slug_annotation,
+        article_slug: article_slug_annotation,
         session: Annotated[AsyncSession, Depends(get_session)],
 ):
     article = await article_or_abort(session, topic_slug=topic_slug, slug=article_slug)
@@ -429,8 +433,8 @@ async def get_article(
 @router.put("/topics/u/{topic_slug}/u/{article_slug}",
             dependencies=[Depends(is_operator)])
 async def update_article(
-        topic_slug: Annotated[str, Path(description="The name of the topic")],
-        article_slug: Annotated[str, Path(description="The name of the article")],
+        topic_slug: topic_slug_annotation,
+        article_slug: article_slug_annotation,
         payload: Annotated[
             WikiArticleUpdatePayload,
             Body(description="The article updated information")
@@ -462,8 +466,8 @@ async def update_article(
 @router.delete("/topics/u/{topic_slug}/u/{article_slug}",
                dependencies=[Depends(is_operator)])
 async def delete_article(
-        topic_slug: Annotated[str, Path(description="The name of the topic")],
-        article_slug: Annotated[str, Path(description="The name of the article")],
+        topic_slug: topic_slug_annotation,
+        article_slug: article_slug_annotation,
         current_user: Annotated[UserMixin, Depends(get_current_user)],
         session: Annotated[AsyncSession, Depends(get_session)],
 ):
@@ -487,8 +491,8 @@ async def delete_article(
             dependencies=[Depends(is_operator)])
 async def update_article_upload(
         *,
-        topic_slug: Annotated[str, Path(description="The name of the topic")],
-        article_slug: Annotated[str, Path(description="The name of the article")],
+        topic_slug: topic_slug_annotation,
+        article_slug: article_slug_annotation,
         description: Annotated[str | None, Form()] = None,
         tags: Annotated[list[str] | None, Form()] = None,
         file: UploadFile,
@@ -554,8 +558,8 @@ async def get_article_history(
 @router.get("/topics/u/{topic_slug}/u/{article_slug}/pictures",
             response_model=list[WikiArticlePictureInfo])
 async def get_article_pictures(
-        topic_slug: Annotated[str, Path(description="The name of the topic")],
-        article_slug: Annotated[str, Path(description="The name of the article")],
+        topic_slug: topic_slug_annotation,
+        article_slug: article_slug_annotation,
         session: Annotated[AsyncSession, Depends(get_session)],
 ):
     await article_or_abort(session, topic_slug=topic_slug, slug=article_slug)
@@ -567,8 +571,8 @@ async def get_article_pictures(
 @router.post("/topics/u/{topic_slug}/u/{article_slug}/u",
              dependencies=[Depends(is_operator)])
 async def add_picture(
-        topic_slug: Annotated[str, Path(description="The name of the topic")],
-        article_slug: Annotated[str, Path(description="The name of the article")],
+        topic_slug: topic_slug_annotation,
+        article_slug: article_slug_annotation,
         payload: Annotated[
             WikiArticlePictureCreationPayload,
             Body(description="The new picture"),
@@ -600,8 +604,8 @@ async def add_picture(
              dependencies=[Depends(is_operator)])
 async def upload_picture(
         *,
-        topic_slug: Annotated[str, Path(description="The name of the topic")],
-        article_slug: Annotated[str, Path(description="The name of the article")],
+        topic_slug: topic_slug_annotation,
+        article_slug: article_slug_annotation,
         name: Annotated[str, Form()],
         description: Annotated[str | None, Form()] = None,
         tags: Annotated[list[str] | None, Form()] = None,
@@ -649,9 +653,9 @@ async def upload_picture(
 @router.get("/topics/u/{topic_slug}/u/{article_slug}/u/{picture_slug}",
             response_model=WikiArticlePictureInfo)
 async def get_picture(
-        topic_slug: Annotated[str, Path(description="The name of the topic")],
-        article_slug: Annotated[str, Path(description="The name of the article")],
-        picture_slug: Annotated[str, Path(description="The name of the picture")],
+        topic_slug: topic_slug_annotation,
+        article_slug: article_slug_annotation,
+        picture_slug: picture_slug_annotation,
         session: Annotated[AsyncSession, Depends(get_session)],
 ):
     picture = await WikiPicture.get(
@@ -667,9 +671,9 @@ async def get_picture(
 @router.delete("/topics/u/{topic_slug}/u/{article_slug}/u/{picture_slug}",
                dependencies=[Depends(is_operator)])
 async def delete_picture(
-        topic_slug: Annotated[str, Path(description="The name of the topic")],
-        article_slug: Annotated[str, Path(description="The name of the article")],
-        picture_slug: Annotated[str, Path(description="The name of the picture")],
+        topic_slug: topic_slug_annotation,
+        article_slug: article_slug_annotation,
+        picture_slug: picture_slug_annotation,
         session: Annotated[AsyncSession, Depends(get_session)],
 ):
     picture = await WikiPicture.get(
@@ -701,11 +705,11 @@ async def get_articles(
         *,
         topic_slug: Annotated[
             list[str] | None,
-            Query(description="The name of the topics"),
+            Query(description="The slug of the topics"),
         ] = None,
         article_slug: Annotated[
               list[str] | None,
-              Query(description="The name of the articles"),
+              Query(description="The slug of the articles"),
         ] = None,
         tags: Annotated[
             list[str] | None,
@@ -713,8 +717,8 @@ async def get_articles(
         ] = None,
         limit: Annotated[
             int,
-            Query(description="The number of topics name to fetch")
-        ] = 50,
+            Query(description="The number of topics name to fetch", le=50)
+        ] = 10,
         session: Annotated[AsyncSession, Depends(get_session)],
 ):
     articles = await WikiArticle.get_multiple(
