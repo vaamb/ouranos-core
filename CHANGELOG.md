@@ -43,6 +43,8 @@
   and the exception is logged. The actual client errors remain 422, with a clearer message
 - Turning an actuator with a countdown too long to be handled is rejected before the
   instruction is sent to Gaia, rather than after
+- An error from the weather API, for instance because of a wrong API key, is logged and the
+  weather is fetched again later, instead of preventing the aggregator from starting (#545)
 
 ---
 
