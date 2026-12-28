@@ -1811,7 +1811,7 @@ class WikiPicture(Base, WikiTagged, UpsertCRUDMixin, WikiObject):
         topic_slug = lookup_keys.pop("topic_slug", None)
         article_slug = lookup_keys.pop("article_slug", None)
         if (
-                not "article_id" in lookup_keys
+                "article_id" not in lookup_keys
                 and not (topic_slug and article_slug)
         ):
             raise ValueError(
@@ -1821,7 +1821,7 @@ class WikiPicture(Base, WikiTagged, UpsertCRUDMixin, WikiObject):
 
         stmt = super()._generate_get_query(offset, limit, order_by, **lookup_keys)
 
-        if not "article_id" in lookup_keys:
+        if "article_id" not in lookup_keys:
             stmt = stmt.join(WikiArticle.pictures)
             local_vars = locals()
             for arg in ("topic_slug", "article_slug"):
