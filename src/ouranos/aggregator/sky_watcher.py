@@ -122,14 +122,13 @@ async def get_weather_data(coordinates: gv.Coordinates, api_key: str) -> Weather
                 content = await resp.read()
     except (ClientError, asyncio.TimeoutError) as e:
         raise ConnectionError from e
-    else:
-        raw_data = json.loads(content)
     try:
+        raw_data = json.loads(content)
         return WeatherData.model_validate(raw_data)
     except (LookupError, TypeError, ValueError) as e:
         raise WeatherAPIError(
             "The weather API answered with data in an unexpected format"
-        )
+        ) from e
 
 
 async def get_weather_test_data(coordinates: gv.Coordinates, api_key: str) -> WeatherData:
