@@ -17,6 +17,10 @@ if t.TYPE_CHECKING:
     from dispatcher import AsyncDispatcher
 
 
+class CanStart(Protocol):
+    async def start(self) -> None: ...
+
+
 class CanStop(Protocol):
     async def stop(self) -> None: ...
 
@@ -144,9 +148,18 @@ class Aggregator(Functionality):
 
     async def startup(self) -> None:
         await self.start_gaia_events_dispatcher()
-        await self.archiver.start()
-        await self.sky_watcher.start()
-        await self.file_server.start()
+        # Gaia's data can be collected without the following components: if one
+        # fails, log it and carry on without it
+        await self._start_component("archiver", self.archiver)
+        await self._start_component("sky watcher", self.sky_watcher)
+        await self._start_component("file server", self.file_server)
+
+    async def _start_component(self, name: str, component: CanStart) -> None:
+        try:
+            await component.start()
+        except Exception as e:
+            self.logger.error(
+                f"Error while starting the {name}. {format_error(e)}", exc_info=e)
 
     async def _stop_component(self, name: str, component: CanStop) -> None:
         try:
@@ -164,7 +177,8 @@ class Aggregator(Functionality):
             await self._stop_component("file server", self.file_server)
         if self.sky_watcher.started:
             await self._stop_component("sky watcher", self.sky_watcher)
-        await self._stop_component("archiver", self.archiver)
+        if scheduler.get_job("archiver"):
+            await self._stop_component("archiver", self.archiver)
         dispatchers = {
             "Gaia dispatcher": self._gaia_dispatcher,
             "internal dispatcher": self._internal_dispatcher,

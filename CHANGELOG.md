@@ -56,6 +56,8 @@
   weather is fetched again later, instead of preventing the aggregator from starting (#545)
 - A file server unable to start, for instance because its port is already in use, raises a
   regular error instead of stopping the event loop, and Ouranos with it, or of waiting forever
+- The aggregator starts without its archiver, sky watcher or file server when one of them fails
+  to start: the error is logged and Gaia's data are still received
 
 ---
 
