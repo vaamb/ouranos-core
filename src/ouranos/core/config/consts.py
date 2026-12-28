@@ -7,7 +7,7 @@ START_TIME = datetime.now(timezone.utc).replace(microsecond=0)
 
 # Contracts
 GAIA_CONTRACT = 2
-REST_CONTRACT = 3
+REST_CONTRACT = 4
 SOCKETIO_CONTRACT = 2
 
 # Timeout
