@@ -19,7 +19,7 @@ import gaia_validators as gv
 from ouranos import current_app
 from ouranos.core.config.consts import ECOSYSTEM_TIMEOUT
 from ouranos.core.database.models.abc import (
-    ArchivableMixin, Base, CacheMixin, CRUDMixin, on_conflict_opt, lookup_keys_type,
+    ArchivableMixin, Base, CacheMixin, CRUDMixin, on_conflict_opt,
     query_keys_type, UpsertCRUDMixin)
 from ouranos.core.database.models import caches
 from ouranos.core.database.models.caching import (
@@ -784,15 +784,18 @@ class ClimateParameter(Base, UpsertCRUDMixin):
             /,
             values: gv.ClimateConfigDict | None = None,
             _on_conflict_do: on_conflict_opt = None,
-            **lookup_keys: lookup_keys_type,
+            *,
+            ecosystem_uid: str,
+            parameter: gv.ClimateParameter,
     ) -> None:
         if values is None:
             raise ValueError("values cannot be None")
         values = await cls._link_measure(session, values)
         values = await cls._link_actuator_group(
-            session, lookup_keys["ecosystem_uid"], values)  # ty: ignore[invalid-argument-type]
+            session, ecosystem_uid, values)
         await super().create(
-            session, values=values, _on_conflict_do=_on_conflict_do, **lookup_keys)
+            session, values=values, _on_conflict_do=_on_conflict_do,
+            ecosystem_uid=ecosystem_uid, parameter=parameter)
 
     @classmethod
     async def update(  # ty: ignore[incompatible-method-override]
@@ -800,14 +803,13 @@ class ClimateParameter(Base, UpsertCRUDMixin):
             session: AsyncSession,
             /,
             values: gv.ClimateConfigDict,
-            **lookup_keys: lookup_keys_type,
+            *,
+            ecosystem_uid: str,
+            parameter: gv.ClimateParameter,
     ) -> None:
-        # Extract ecosystem_uid and parameter
-        ecosystem_uid = lookup_keys.pop("ecosystem_uid")
-        parameter = lookup_keys.pop("parameter")
         # Link measure and actuators
         values = await cls._link_measure(session, values)
-        values = await cls._link_actuator_group(session, ecosystem_uid, values)  # ty: ignore[invalid-argument-type]
+        values = await cls._link_actuator_group(session, ecosystem_uid, values)
         await super().update(
             session, ecosystem_uid=ecosystem_uid, parameter=parameter, values=values)
 
@@ -872,16 +874,18 @@ class WeatherEvent(Base, UpsertCRUDMixin):
             /,
             values: gv.WeatherConfigDict | None = None,
             _on_conflict_do: on_conflict_opt = None,
-            **lookup_keys: lookup_keys_type,
+            *,
+            ecosystem_uid: str,
+            parameter: gv.WeatherParameter,
     ) -> None:
         if values is None:
             raise ValueError("values cannot be None")
         # Replace `linked_actuator_group` by its `linked_actuator_group_name` column
         values = await cls._link_actuator_group(
-            session, ecosystem_uid=lookup_keys["ecosystem_uid"],  # ty: ignore[invalid-argument-type]
-            values=values)
+            session, ecosystem_uid=ecosystem_uid, values=values)
         await super().create(
-            session, values=values, _on_conflict_do=_on_conflict_do, **lookup_keys)
+            session, values=values, _on_conflict_do=_on_conflict_do,
+            ecosystem_uid=ecosystem_uid, parameter=parameter)
 
     @classmethod
     async def update(  # ty: ignore[incompatible-method-override]
@@ -889,15 +893,13 @@ class WeatherEvent(Base, UpsertCRUDMixin):
             session: AsyncSession,
             /,
             values: gv.WeatherConfigDict,
-            **lookup_keys: lookup_keys_type,
+            *,
+            ecosystem_uid: str,
+            parameter: gv.WeatherParameter,
     ) -> None:
-        # Extract ecosystem_uid and parameter
-        ecosystem_uid = lookup_keys.pop("ecosystem_uid")
-        parameter = lookup_keys.pop("parameter")
         # Replace `linked_actuator_group`, if present, by its `linked_actuator_group_name` column
         values = await cls._link_actuator_group(
-            session, ecosystem_uid=ecosystem_uid,  # ty: ignore[invalid-argument-type]
-            values=values)
+            session, ecosystem_uid=ecosystem_uid, values=values)
         await super().update(
             session, ecosystem_uid=ecosystem_uid, parameter=parameter, values=values)
 
@@ -1087,7 +1089,8 @@ class Hardware(Base, CachedCRUDMixin, InConfigMixin):
             /,
             values: gv.HardwareConfigDict | None = None,
             _on_conflict_do: on_conflict_opt = None,
-            **lookup_keys: lookup_keys_type,
+            *,
+            uid: str,
     ) -> None:
         if values is None:
             raise ValueError("values cannot be None")
@@ -1095,44 +1098,40 @@ class Hardware(Base, CachedCRUDMixin, InConfigMixin):
         groups: list[str] | None = values.pop("groups", None)
         values.pop("plants", None)
         await super().create(
-            session, values=values, _on_conflict_do=_on_conflict_do, **lookup_keys)
+            session, values=values, _on_conflict_do=_on_conflict_do, uid=uid)
         if measures is not None or groups is not None:
-            hardware = await cls.get(session, **lookup_keys)
+            hardware = await cls.get(session, uid=uid)
             assert hardware is not None
             if measures is not None:
                 await hardware.attach_measures(session, measures)
             if groups is not None:
                 await hardware.attach_groups(session, set(groups))
             # Clear cache as measures and/or groups have been added
-            hash_key = create_hashable_key(**lookup_keys)
+            hash_key = create_hashable_key(uid=uid)
             cls._cache.pop(hash_key, None)
 
     @classmethod
-    async def update(
+    async def update(  # ty: ignore[incompatible-method-override]
             cls,
             session: AsyncSession,
             /,
             values: dict,
-            **lookup_keys: lookup_keys_type,
+            *,
+            uid: str,
     ) -> None:
-        uid: str | None = lookup_keys.pop("uid", None) or values.pop("uid", None)  # ty: ignore[invalid-assignment]
-        if uid is None:
-            raise ValueError(
-                "Provide 'uid' either as a parameter or as a key in the "
-                "updated info")
         measures: list[gv.Measure] | list[gv.MeasureDict] | None = values.pop("measures", None)
         groups: list[str] | None = values.pop("groups", None)
         values.pop("plants", None)
         await super().update(session, uid=uid, values=values)
         if measures is not None or groups is not None:
-            hardware = await cls.get(session, **lookup_keys)
+            hardware = await cls.get(session, uid=uid)
             assert hardware is not None
             if measures is not None:
                 await hardware.attach_measures(session, measures)
             if groups is not None:
                 await hardware.attach_groups(session, set(groups))
             # Clear cache as measures and/or groups have been added
-            hash_key = create_hashable_key(uid=uid, **lookup_keys)
+            hash_key = create_hashable_key(uid=uid)
             cls._cache.pop(hash_key, None)
 
     @staticmethod
@@ -1427,40 +1426,37 @@ class Plant(Base, CachedCRUDMixin, InConfigMixin):
             /,
             values: dict | None = None,
             _on_conflict_do: on_conflict_opt = None,
-            **lookup_keys: lookup_keys_type,
+            *,
+            uid: str,
     ) -> None:
         values = values or {}
         hardware = values.pop("hardware", None)
-        await super().create(session, values=values, _on_conflict_do=_on_conflict_do, **lookup_keys)
+        await super().create(session, values=values, _on_conflict_do=_on_conflict_do, uid=uid)
         if hardware is not None:
-            plant = await cls.get(session, **lookup_keys)
+            plant = await cls.get(session, uid=uid)
             assert plant is not None
             await plant.attach_hardware(session, hardware)
             # Clear cache as hardware have been added
-            hash_key = create_hashable_key(**lookup_keys)
+            hash_key = create_hashable_key(uid=uid)
             cls._cache.pop(hash_key, None)
 
     @classmethod
-    async def update(
+    async def update(  # ty: ignore[incompatible-method-override]
             cls,
             session: AsyncSession,
             /,
             values: dict,
-            **lookup_keys: lookup_keys_type,
+            *,
+            uid: str,
     ) -> None:
-        uid: str | None = lookup_keys.pop("uid", None) or values.pop("uid", None)  # ty: ignore[invalid-assignment]
-        if uid is None:
-            raise ValueError(
-                "Provide 'uid' either as a parameter or as a key in the "
-                "updated info")
         hardware = values.pop("hardware", None)
         await super().update(session, uid=uid, values=values)
         if hardware is not None:
-            plant = await cls.get(session, **lookup_keys)
+            plant = await cls.get(session, uid=uid)
             assert plant is not None
             await plant.attach_hardware(session, hardware)
             # Clear cache as hardware have been added
-            hash_key = create_hashable_key(uid=uid, **lookup_keys)
+            hash_key = create_hashable_key(uid=uid)
             cls._cache.pop(hash_key, None)
 
     @classmethod
