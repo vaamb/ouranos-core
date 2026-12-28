@@ -1284,13 +1284,12 @@ class AssociationWikiTagPicture(Base, UpsertCRUDMixin):
 class WikiTag(Base, UpsertCRUDMixin, AsyncAttrs):
     __tablename__ = "wiki_tags"
     __bind_key__ = "app"
-    _lookup_keys = ["name"]
+    _lookup_keys = ["slug"]
 
     id: Mapped[int] = mapped_column(primary_key=True)
-    name: Mapped[str] = mapped_column(sa.String(length=64), unique=True)
-    description: Mapped[Optional[str]] = mapped_column(sa.String(length=512))
-
+    name: Mapped[str] = mapped_column(sa.String(length=64))
     slug: Mapped[str] = mapped_column(sa.String(length=64), unique=True)
+    description: Mapped[Optional[str]] = mapped_column(sa.String(length=512))
 
     # relationship
     topics: Mapped[list[WikiTopic]] = relationship(
@@ -1378,11 +1377,11 @@ class WikiTagged:
         if isinstance(tags_name, str):
             tags_name = [tags_name]
         for tag_name in tags_name:
-            tag = await WikiTag.get(session, name=tag_name)
+            slug = slugify(tag_name)
+            tag = await WikiTag.get(session, slug=slug)
             if tag is None:
                 await WikiTag.create(session, name=tag_name)
-                tag = await WikiTag.get(session, name=tag_name)
-            assert tag is not None
+                tag = await WikiTag.get(session, slug=slug)
             await association.create(
                 session,
                 **{object_key: self.id, "tag_id": tag.id},

@@ -121,11 +121,17 @@ async def update_tag(
         ],
         session: Annotated[AsyncSession, Depends(get_session)],
 ):
+    tag = await WikiTag.get(session, slug=tag_slug)
+    if not tag:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="No topic(s) found"
+        )
     try:
         wiki_tag_dict = payload.model_dump(exclude_defaults=True)
         await WikiTag.update(
             session,
-            name=tag_slug,
+            slug=tag_slug,
             values=wiki_tag_dict,
         )
         return f"Wiki tag '{tag_slug}' was successfully updated."

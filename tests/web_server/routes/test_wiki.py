@@ -182,9 +182,9 @@ class TestWikiTags(ServicesEnabled, UsersAware, WikiAware):
         assert response.status_code == 200
 
         async with db.scoped_session() as session:
-            tag = await WikiTag.get(session, name=name)
+            tag = await WikiTag.get(session, slug=slug)
             assert tag is not None
-            assert tag.slug == slug
+            assert tag.name == name
             assert tag.description == description
 
         # The new tag is now listed
@@ -193,7 +193,7 @@ class TestWikiTags(ServicesEnabled, UsersAware, WikiAware):
 
         # Clean up test
         async with db.scoped_session() as session:
-            await WikiTag.delete(session, name=name)
+            await WikiTag.delete(session, slug=slug)
 
     async def test_update_failure_anon(self, client: TestClient):
         response = client.put("/api/app/services/wiki/tags/u/plants")
@@ -205,6 +205,7 @@ class TestWikiTags(ServicesEnabled, UsersAware, WikiAware):
             db: AsyncSQLAlchemyWrapper,
     ):
         name = "watering"
+        slug = slugify(name)
         # Setup test
         async with db.scoped_session() as session:
             await WikiTag.create(
@@ -216,18 +217,18 @@ class TestWikiTags(ServicesEnabled, UsersAware, WikiAware):
         }
         # The path uses the tag name (matched against `name`, not the slug)
         response = client_operator.put(
-            f"/api/app/services/wiki/tags/u/{name}",
+            f"/api/app/services/wiki/tags/u/{slug}",
             json=payload,
         )
         assert response.status_code == 200
 
         async with db.scoped_session() as session:
-            tag = await WikiTag.get(session, name=name)
+            tag = await WikiTag.get(session, slug=slug)
             assert tag.description == description
 
         # Clean up test
         async with db.scoped_session() as session:
-            await WikiTag.delete(session, name=name)
+            await WikiTag.delete(session, slug=slug)
 
 
 @pytest.mark.asyncio
