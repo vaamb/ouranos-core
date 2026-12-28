@@ -1,4 +1,7 @@
+from hashlib import sha256
+
 from fastapi.testclient import TestClient
+import numpy as np
 import pytest
 
 from sqlalchemy_wrapper import AsyncSQLAlchemyWrapper
@@ -6,11 +9,12 @@ from sqlalchemy_wrapper import AsyncSQLAlchemyWrapper
 from ouranos import json
 from ouranos.core.database.models.app import (
     ServiceName, WikiArticle, WikiArticleVersion, WikiPicture, WikiTag, WikiTopic)
-from ouranos.core.utils import slugify
+from ouranos.core.utils import decode_image, get_image_type, slugify
 
 from tests.data.app import (
-    wiki_article_content, wiki_article_name, wiki_article_slug, wiki_picture_name, 
-    wiki_topic_name, wiki_topic_slug)
+    wiki_article_content, wiki_article_name, wiki_article_slug,
+    wiki_picture_array, wiki_picture_content, wiki_picture_name, wiki_topic_name,
+    wiki_topic_slug)
 from tests.data.auth import admin, operator
 from tests.class_fixtures import ServicesEnabled, UsersAware, WikiAware
 
@@ -430,28 +434,38 @@ class TestWikiPictures(ServicesEnabled, UsersAware, WikiAware):
     async def test_create_failure_anon(self, client: TestClient):
         response = client.post(
             f"/api/app/services/wiki/topics/u/{wiki_topic_slug}/"
-            f"u/{wiki_article_slug}/u")
+            f"u/{wiki_article_slug}/u/upload_file")
         assert response.status_code == 403
 
-    async def test_create_failure_invalid_name(
+    async def test_create_failure_wrong_article(self, client_operator: TestClient):
+        response = client_operator.post(
+            f"/api/app/services/wiki/topics/u/{wiki_topic_slug}/"
+            f"u/wrong_article/u/upload_file",
+            data={"name": "Lost picture"},
+            files={"file": ("picture.png", wiki_picture_content)},
+        )
+        assert response.status_code == 404
+
+    async def test_create_failure_payload(
             self,
             client_operator: TestClient,
             db: AsyncSQLAlchemyWrapper,
     ):
-        name = "invalid.name"
-        content = b"def not a true picture"
-        payload = {
-            "name": name,
-            "extension": ".jpeg",
-            "content": content.decode("utf-8"),
-        }
-        # Run test
+        name = "Fake picture"
+        # The extension is valid, but not the content
         response = client_operator.post(
             f"/api/app/services/wiki/topics/u/{wiki_topic_slug}/"
-            f"u/{wiki_article_name}/u",
-            json=payload,
+            f"u/{wiki_article_slug}/u/upload_file",
+            data={"name": name},
+            files={"file": ("picture.png", b"def not a true picture")},
         )
-        assert response.status_code == 404
+        assert response.status_code == 422
+
+        async with db.scoped_session() as session:
+            picture = await WikiPicture.get(
+                session, topic_slug=wiki_topic_slug, article_slug=wiki_article_slug,
+                slug=slugify(name))
+            assert picture is None
 
     async def test_create_success(
             self,
@@ -460,26 +474,28 @@ class TestWikiPictures(ServicesEnabled, UsersAware, WikiAware):
     ):
         name = "Cute plant picture"
         slug = slugify(name)
-        content = b"def not a true picture"
-        payload = {
-            "name": name,
-            "extension": ".jpeg",
-            "content": content.decode("utf-8"),
-        }
         # Run test
         response = client_operator.post(
             f"/api/app/services/wiki/topics/u/{wiki_topic_slug}/"
-            f"u/{wiki_article_slug}/u",
-            json=payload,
+            f"u/{wiki_article_slug}/u/upload_file",
+            data={"name": name},
+            files={"file": ("picture.png", wiki_picture_content)},
         )
         assert response.status_code == 200
 
         async with db.scoped_session() as session:
             picture = await WikiPicture.get(
                 session, topic_slug=wiki_topic_slug, article_slug=wiki_article_slug,
-                name=name)
+                slug=slug)
+            assert picture is not None
             assert picture.name == name
-            assert content == await picture.get_image()
+
+            # The picture is stored as webp, under the hash of the stored content
+            stored = await picture.get_image()
+            assert picture.extension == get_image_type(stored) == "webp"
+            assert picture.hash == sha256(stored).hexdigest()
+            # Lossless is the smallest for such a simple image
+            assert np.array_equal(decode_image(stored), wiki_picture_array)
 
             # Clean up test
             await WikiPicture.delete(
@@ -528,10 +544,7 @@ class TestWikiPictures(ServicesEnabled, UsersAware, WikiAware):
                 article_slug=wiki_article_slug,
                 name=picture_name,
                 author_id= operator.id,
-                values={
-                    "extension": ".png",
-                    "content": b"",
-                },
+                values={"content": wiki_picture_content},
             )
 
         # Run test
