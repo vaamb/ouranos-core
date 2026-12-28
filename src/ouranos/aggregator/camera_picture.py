@@ -64,19 +64,20 @@ async def save_camera_picture(
         raise InvalidPictureError("Invalid uid or metadata") from e
     abs_path = camera_dir / ecosystem_uid / f"{camera_uid}.jpeg"
     rel_path = str(abs_path.relative_to(current_app.static_dir))
-    values = {
-        "path": rel_path,
-        "dimension": image.shape,
-        "depth": image.depth,
-        "timestamp": timestamp,
-        "other_metadata": image.metadata,
-    }
     # Uncompress first, not to hold the transaction open in the meantime
     if image.is_compressed:
         try:
             image = await run_sync(image.uncompress)
         except (cv2.error, RuntimeError) as e:
             raise InvalidPictureError("Invalid image") from e
+    values = {
+        "path": rel_path,
+        # A compressed image has the shape of its buffer, not of the picture
+        "dimension": image.shape,
+        "depth": image.depth,
+        "timestamp": timestamp,
+        "other_metadata": image.metadata,
+    }
     try:
         await CameraPicture.update_or_create(
             session, ecosystem_uid=ecosystem_uid, camera_uid=camera_uid, values=values)

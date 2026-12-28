@@ -252,6 +252,28 @@ class TestUploadCameraImage(HardwareAware):
         }
         assert (Path(current_app.static_dir) / rel_path).exists()
 
+    async def test_process_image_compressed(
+            self,
+            file_server: FileServer,
+            db: AsyncSQLAlchemyWrapper,
+    ):
+        """Test that the dimension logged is the one of the picture, not the one
+        of the compressed buffer received."""
+        image = make_image().compress(".jpeg")
+        assert image.shape != (2, 2, 3)
+
+        await file_server._process_image(
+            image.metadata.pop("ecosystem_uid"), image)
+
+        async with db.scoped_session() as session:
+            picture = await CameraPicture.get(
+                session,
+                ecosystem_uid=g_data.ecosystem_uid,
+                camera_uid=g_data.camera_config["uid"],
+            )
+            assert picture.dimension == [2, 2, 3]
+            assert picture.depth == "uint8"
+
     def test_write_image_creates_directory(self, tmp_path: Path):
         """Test that the image writing helper creates missing parent directories."""
         image = make_image()

@@ -71,7 +71,10 @@
 - Uploading a camera picture with a malformed payload, uid or metadata returns a 400 instead
   of a 500 (#558)
 - A picture that can't be saved no longer makes the aggregator drop the other pictures sent
-  with it through the message broker (#558)
+  with it through the message broker
+- The dimension and depth stored for the camera pictures sent compressed are those of the
+  picture, rather than those of its compressed data. They are corrected once a camera sends
+  a new picture (#558)
 
 ---
 
