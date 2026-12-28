@@ -59,6 +59,10 @@
 - The aggregator starts without its archiver, sky watcher or file server when one of them fails
   to start: the error is logged and Gaia's data are still received
 
+### Development
+- Tests of the startup failures: the common resources are released or kept for the other
+  functionalities, no worker process is left behind, and the aggregator's components start
+
 ---
 
 ## 0.13.0 — 2026-12-26
