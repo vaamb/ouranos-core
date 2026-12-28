@@ -274,6 +274,7 @@ class GaiaEvents(AsyncEventHandler):
                 "connection_date": now,
                 "last_seen": now,
                 "address": f"{remote_addr}",
+                "in_config": True,
             }
             async with db.scoped_session() as session:
                 await Engine.update_or_create(session, uid=engine_uid, values=engine_info)
@@ -344,7 +345,11 @@ class GaiaEvents(AsyncEventHandler):
         async with db.scoped_session() as session:
             engine = await Engine.get(session, uid=engine_uid)
             if engine:
-                await Engine.update(session, uid=engine_uid, values={"last_seen": now})
+                await Engine.update(
+                    session,
+                    uid=engine_uid,
+                    values={"last_seen": now, "in_config": True}
+                )
             for ecosystem in data["ecosystems"]:
                 uid: str = ecosystem["uid"]
                 update_info.append({

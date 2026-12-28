@@ -14,7 +14,7 @@ from ouranos.core.dispatchers import DispatcherFactory
 from ouranos.web_server.auth import is_operator
 from ouranos.web_server.dependencies import get_session
 from ouranos.web_server.routes.gaia.utils import (
-    ecosystem_or_abort, eids_desc, emit_crud_event, euid_desc, in_config_desc)
+    ecosystem_or_abort, eids_desc, emit_crud_event, euid_desc)
 from ouranos.web_server.validate.gaia.ecosystem import (
     EcosystemCreationPayload, EcosystemBaseInfoUpdatePayload, EcosystemInfo,
     EcosystemManagementUpdatePayload, EcosystemManagementInfo, ManagementInfo,
@@ -26,6 +26,11 @@ router = APIRouter(
     responses={404: {"description": "Not found"}},
     tags=["gaia/ecosystem"],
 )
+
+
+in_config_desc = (
+        "Select the ecosystems in use (True) or the ones that have been removed "
+        "(False). 'recent' only selects ecosystems in use")
 
 
 # ------------------------------------------------------------------------------
