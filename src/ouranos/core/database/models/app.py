@@ -7,7 +7,7 @@ from hashlib import sha256
 import re
 import secrets
 import typing as t
-from typing import NotRequired, Optional, Self, Sequence, TypedDict, Unpack
+from typing import Optional, Self, Sequence, TypedDict
 
 from anyio import Path as ioPath
 from argon2 import PasswordHasher
@@ -30,8 +30,8 @@ from ouranos.core.config import consts
 from ouranos.core.database.models import caches
 from ouranos.core.database.models.abc import (
     Base, UpsertCRUDMixin, lookup_keys_type, on_conflict_opt, query_keys_type, ToDictMixin, ArchivableMixin)
-from ouranos.core.database.models.caching import CachedCRUDMixin, create_hashable_key
-from ouranos.core.database.models.types import PathType, SQLIntEnum, UtcDateTime
+from ouranos.core.database.models.caching import CachedCRUDMixin
+from ouranos.core.database.models.types import SQLIntEnum, UtcDateTime
 from ouranos.core.database.models.utils import paginate
 from ouranos.core.email import send_gaia_templated_email
 from ouranos.core.utils import check_filename, slugify, Tokenizer, utc_now_second
