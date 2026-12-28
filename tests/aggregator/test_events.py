@@ -1431,11 +1431,80 @@ class TestEcosystemBackground(HardwareAware):
             assert crud_request.ecosystem_uid == g_data.ecosystem_uid
             assert crud_request.action == test_action
             assert crud_request.target == test_target
-            assert crud_request.payload == json.dumps(test_data)
+            assert crud_request.payload == json.dumps(test_data).decode()
+            assert not crud_request.pending
 
             # Cleanup
             await session.delete(crud_request)
             await session.commit()
+
+    async def test_crud_create_ecosystem(
+            self,
+            mock_dispatcher: MockAsyncDispatcher,
+            events_handler: GaiaEvents,
+    ):
+        """The request creating an ecosystem has no ecosystem uid to log."""
+        crud_payload = gv.CrudPayload(
+            routing=gv.Route(engine_uid=g_data.engine_uid),
+            action=gv.CrudAction.create,
+            target="ecosystem",
+            kwargs={"name": "NewEcosystem"},
+        ).model_dump()
+
+        await events_handler.crud(g_data.engine_sid, crud_payload)
+
+        assert mock_dispatcher.emit_store[0]["data"] == crud_payload
+
+    async def test_crud_broker_down(
+            self,
+            mock_dispatcher: MockAsyncDispatcher,
+            events_handler: GaiaEvents,
+            db: AsyncSQLAlchemyWrapper,
+            monkeypatch: pytest.MonkeyPatch,
+    ):
+        """The requests that can't be sent are kept, sent in order once the engine
+        has registered again, and only once."""
+        payloads = [
+            gv.CrudPayload(
+                routing=gv.Route(
+                    engine_uid=g_data.engine_uid,
+                    ecosystem_uid=g_data.ecosystem_uid,
+                ),
+                action=action,
+                target="hardware",
+                kwargs={"uid": "hardware_uid", "level": level},
+            ).model_dump()
+            for action, level in (
+                (gv.CrudAction.create, 1),
+                (gv.CrudAction.update, 2),
+                (gv.CrudAction.delete, 3),
+            )
+        ]
+
+        # Payloads with no dispatcher available are not dispatched, but logged
+        #  as pending CRUD task ...
+        with monkeypatch.context() as broker:
+            broker.setattr(mock_dispatcher, "broker_up", False)
+            for payload in payloads:
+                await events_handler.crud(g_data.engine_sid, payload)
+        assert not mock_dispatcher.emit_store
+
+        # ... But once an engine finishes its registration, pending tasks are sent ...
+        await events_handler.on_initialization_data_sent(g_data.engine_sid)
+
+        ack, *cruds = mock_dispatcher.emit_store
+        assert ack["event"] == "initialization_ack"
+        assert [crud["event"] for crud in cruds] == ["crud"] * 3
+        assert [crud["data"] for crud in cruds] == payloads
+        async with db.scoped_session() as session:
+            assert not await CrudRequest.get_pending(
+                session, engine_uid=g_data.engine_uid)
+
+        # ... And the next connection doesn't send them again
+        mock_dispatcher.clear_store()
+        await events_handler.on_initialization_data_sent(g_data.engine_sid)
+        assert [emitted["event"] for emitted in mock_dispatcher.emit_store] == [
+            "initialization_ack"]
 
     async def test_on_crud_result(
             self,

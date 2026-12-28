@@ -4,6 +4,11 @@
 
 ## Unreleased
 
+### Added
+- The requests to create, update or delete Gaia's elements made while the message broker is
+  down are saved, and sent to Gaia once it is connected again. The "crud_requests" route tells
+  the ones still to be sent as "pending" (with its migration script) (#544)
+
 ### Changed
 - The wiki topics, articles and pictures are identified by their slug in the database too,
   rather than by their name: two articles of a topic, or two pictures of an article, whose
@@ -41,6 +46,10 @@
 - The API routes no longer report every unexpected failure as a 422 error whose detail
   holds the text of the exception, SQL statement included. They now return a generic 500,
   and the exception is logged. The actual client errors remain 422, with a clearer message
+- The routes sending an instruction to Gaia or to the aggregator return a 503 when the message
+  broker is down, instead of reporting a success (#544)
+- The requests to create an ecosystem are transferred to Gaia: the aggregator failed to log
+  them, and dropped them (#544)
 - Turning an actuator with a countdown too long to be handled is rejected before the
   instruction is sent to Gaia, rather than after
 - An error from the weather API, for instance because of a wrong API key, is logged and the

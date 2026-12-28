@@ -1,10 +1,14 @@
 from datetime import datetime
 
 from fastapi.testclient import TestClient
+import pytest
+
+from sqlalchemy_wrapper import AsyncSQLAlchemyWrapper
 
 import gaia_validators as gv
 
 from ouranos import json
+from ouranos.core.database.models.gaia import CrudRequest
 
 import tests.data.gaia as g_data
 from tests.utils import MockAsyncDispatcher
@@ -112,6 +116,25 @@ class TestEcosystemActuator(ActuatorsAware, UsersAware):
         assert dispatched["data"]["group"] == actuator
         assert dispatched["data"]["mode"] == payload["mode"]
         assert dispatched["data"]["countdown"] == payload["countdown"]
+
+    @pytest.mark.asyncio
+    async def test_turn_actuator_failure_broker_down(
+            self,
+            client_operator: TestClient,
+            broker_down,
+            db: AsyncSQLAlchemyWrapper,
+    ):
+        response = client_operator.put(
+            f"/api/gaia/ecosystem/u/{g_data.ecosystem_uid}/turn_actuator/"
+            f"u/{g_data.actuator_record.group}",
+            json={"mode": "automatic", "countdown": 0.0},
+        )
+        assert response.status_code == 503
+
+        # Contrary to the crud requests, it must not be sent later
+        async with db.scoped_session() as session:
+            assert not await CrudRequest.get_pending(
+                session, engine_uid=g_data.engine_uid)
 
     def test_turn_actuator_failure_wrong_ecosystem(self, client_operator: TestClient):
         response = client_operator.put(

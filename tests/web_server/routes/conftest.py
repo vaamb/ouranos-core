@@ -67,6 +67,14 @@ def mock_dispatcher_module():
 
 
 @pytest.fixture(scope="function")
+def broker_down(
+        mock_dispatcher_module: MockAsyncDispatcher,
+        monkeypatch: pytest.MonkeyPatch,
+):
+    monkeypatch.setattr(mock_dispatcher_module, "broker_up", False)
+
+
+@pytest.fixture(scope="function")
 def mock_dispatcher(mock_dispatcher_module):
     mock_dispatcher_module.clear_store()
     return mock_dispatcher_module

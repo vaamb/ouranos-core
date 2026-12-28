@@ -1,6 +1,6 @@
 from typing import Annotated
 
-from fastapi import APIRouter, Body, Depends, Path, Query, Response, status
+from fastapi import APIRouter, Body, Depends, HTTPException, Path, Query, Response, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from dispatcher import AsyncDispatcher
@@ -62,11 +62,17 @@ async def update_service(
         )
     if service_name == ServiceName.weather:
         dispatcher: AsyncDispatcher = DispatcherFactory.get("application-internal")
-        await dispatcher.emit(
+        sent = await dispatcher.emit(
             event="update_service",
             data={"name": service_name, "status": service_status},
             namespace="aggregator-internal",
         )
+        if not sent:
+            # This also rolls back the update of the status
+            raise HTTPException(
+                status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+                detail="The message broker cannot be reached, the service was not updated"
+            )
     return f"Updated service '{service_name.name}' to status '{service_status}'"
 
 

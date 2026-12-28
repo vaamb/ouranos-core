@@ -16,7 +16,7 @@ from sqlalchemy.sql.functions import max as sa_max
 from dispatcher import AsyncDispatcher
 import gaia_validators as gv
 
-from ouranos import current_app
+from ouranos import current_app, json
 from ouranos.core.config.consts import ECOSYSTEM_TIMEOUT
 from ouranos.core.database.models.abc import (
     ArchivableMixin, Base, CacheMixin, CRUDMixin, on_conflict_opt,
@@ -551,7 +551,11 @@ class Ecosystem(Base, CachedCRUDMixin, InConfigMixin):
             group: str,
             mode: gv.ActuatorModePayload = gv.ActuatorModePayload.automatic,
             countdown: float = 0.0,
-    ) -> None:
+    ) -> bool:
+        """Request the aggregator to turn an actuator.
+
+        :return: `False` if the message broker can't be reached.
+        """
         data: gv.TurnActuatorPayloadDict = {
             "ecosystem_uid": self.uid,
             "actuator": gv.HardwareType.actuator,
@@ -559,7 +563,7 @@ class Ecosystem(Base, CachedCRUDMixin, InConfigMixin):
             "mode": mode,
             "countdown": countdown
         }
-        await dispatcher.emit(
+        return await dispatcher.emit(
             event="turn_actuator", data=data, namespace="aggregator-internal")  # ty: ignore[invalid-argument-type]  # TypedDict vs dict
 
     @deprecated("Use `Ecosystem.turn_actuator(group='light')` instead")
@@ -1955,7 +1959,11 @@ class CrudRequest(Base, UpsertCRUDMixin):
 
     uuid: Mapped[UUID] = mapped_column(primary_key=True)
     engine_uid: Mapped[str] = mapped_column(sa.ForeignKey("engines.uid"))
-    ecosystem_uid: Mapped[str] = mapped_column(sa.ForeignKey("ecosystems.uid"))
+    # Can be null when creating an ecosystem, as it hasn't been generated yet
+    ecosystem_uid: Mapped[Optional[str]] = mapped_column(sa.ForeignKey("ecosystems.uid"))
+    # Whether the request is still to be sent to Gaia. A request without `result`
+    #  isn't always pending: Gaia can have received it and not answered (yet)
+    pending: Mapped[bool] = mapped_column(default=False)
     created_on: Mapped[datetime] = mapped_column(UtcDateTime, default=func.current_timestamp())
     result: Mapped[Optional[gv.Result]] = mapped_column()
     action: Mapped[gv.CrudAction] = mapped_column()
@@ -1966,6 +1974,61 @@ class CrudRequest(Base, UpsertCRUDMixin):
     @property
     def completed(self) -> bool:
         return self.result is not None
+
+    @classmethod
+    async def log(
+            cls,
+            session: AsyncSession,
+            /,
+            payload: gv.CrudPayloadDict,
+            pending: bool = False,
+    ) -> None:
+        """Log the request described by a "crud" event payload."""
+        uuid = payload["uuid"]
+        await cls.create(
+            session,
+            uuid=UUID(uuid) if isinstance(uuid, str) else uuid,
+            values={
+                "engine_uid": payload["routing"]["engine_uid"],
+                "ecosystem_uid": payload["routing"]["ecosystem_uid"],
+                "pending": pending,
+                # The database's default has a precision of a second, which is
+                #  not enough to send the pending requests in order
+                "created_on": datetime.now(timezone.utc),
+                "action": payload["action"],
+                "target": payload["target"],
+                "payload": json.dumps(payload["kwargs"]).decode("utf-8"),
+            }
+        )
+
+    def to_payload(self) -> gv.CrudPayloadDict:
+        """The payload of the "crud" event the request was logged from."""
+        return gv.CrudPayload(
+            uuid=self.uuid,
+            routing=gv.Route(
+                engine_uid=self.engine_uid,
+                ecosystem_uid=self.ecosystem_uid,
+            ),
+            action=self.action,
+            target=self.target,
+            kwargs=json.loads(self.payload) if self.payload else {},
+        ).model_dump()
+
+    @classmethod
+    async def get_pending(
+            cls,
+            session: AsyncSession,
+            /,
+            engine_uid: str,
+    ) -> Sequence[Self]:
+        stmt = (
+            select(cls)
+            .where(cls.engine_uid == engine_uid)
+            .where(cls.pending == True)
+            .order_by(cls.created_on.asc())
+        )
+        result = await session.execute(stmt)
+        return result.scalars().all()
 
     @classmethod
     async def get_for_engine(

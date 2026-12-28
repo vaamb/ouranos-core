@@ -6,7 +6,7 @@ import pytest
 import gaia_validators as gv
 
 from ouranos import json
-from ouranos.core.database.models.gaia import Ecosystem, Engine
+from ouranos.core.database.models.gaia import CrudRequest, Ecosystem, Engine
 
 import tests.data.gaia as g_data
 from tests.utils import MockAsyncDispatcher
@@ -48,6 +48,57 @@ class TestEcosystem(EcosystemAware, UsersAware):
     def test_create_failure_payload(self, client_operator: TestClient):
         response = client_operator.post("/api/gaia/ecosystem/u")
         assert response.status_code == 422
+
+    @pytest.mark.asyncio
+    async def test_create_failure_broker_down(
+            self,
+            client_operator: TestClient,
+            broker_down,
+            db,
+    ):
+        payload = {
+            "name": "NewEcosystem",
+            "engine_uid": g_data.engine_uid,
+        }
+        response = client_operator.post("/api/gaia/ecosystem/u", json=payload)
+        assert response.status_code == 503
+
+        # The request is saved for the aggregator to send it later
+        async with db.scoped_session() as session:
+            request, = await CrudRequest.get_pending(
+                session, engine_uid=g_data.engine_uid)
+            assert request.ecosystem_uid is None
+            assert request.action == gv.CrudAction.create
+            assert request.target == "ecosystem"
+            assert json.loads(request.payload)["name"] == payload["name"]
+            await CrudRequest.delete(session, uuid=request.uuid)
+
+    @pytest.mark.asyncio
+    async def test_delete_failure_broker_down(
+            self,
+            client_operator: TestClient,
+            broker_down,
+            db,
+    ):
+        response = client_operator.delete(
+            f"/api/gaia/ecosystem/u/{g_data.ecosystem_uid}")
+        assert response.status_code == 503
+
+        async with db.scoped_session() as session:
+            request, = await CrudRequest.get_pending(
+                session, engine_uid=g_data.engine_uid)
+            assert request.ecosystem_uid == g_data.ecosystem_uid
+            assert request.action == gv.CrudAction.delete
+
+        # The clients can tell it hasn't been sent yet
+        response = client_operator.get(
+            f"/api/gaia/engine/u/{g_data.engine_uid}/crud_requests")
+        data, = json.loads(response.text)
+        assert data["pending"] is True
+        assert data["completed"] is False
+
+        async with db.scoped_session() as session:
+            await CrudRequest.delete(session, uuid=request.uuid)
 
     def test_create_success(
             self,
