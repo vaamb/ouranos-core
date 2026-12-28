@@ -424,6 +424,7 @@ class TestWikiPictures(ServicesEnabled, UsersAware, WikiAware):
             db: AsyncSQLAlchemyWrapper,
     ):
         name = "Cute plant picture"
+        slug = slugify(name)
         content = b"def not a true picture"
         payload = {
             "name": name,
@@ -448,7 +449,7 @@ class TestWikiPictures(ServicesEnabled, UsersAware, WikiAware):
             # Clean up test
             await WikiPicture.delete(
                 session, topic_slug=wiki_topic_slug, article_slug=wiki_article_slug,
-                name=name)
+                slug=slug, author_id=operator.id)
 
     async def test_get_multiple(self, client: TestClient):
         response = client.get(
@@ -491,6 +492,7 @@ class TestWikiPictures(ServicesEnabled, UsersAware, WikiAware):
                 topic_slug=wiki_topic_slug,
                 article_slug=wiki_article_slug,
                 name=picture_name,
+                author_id= operator.id,
                 values={
                     "extension": ".png",
                     "content": b"",

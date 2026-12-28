@@ -3,6 +3,7 @@ from __future__ import annotations
 from datetime import datetime, timedelta, timezone
 import enum
 from enum import IntEnum, IntFlag, StrEnum
+from hashlib import sha256
 import re
 import secrets
 import typing as t
@@ -1717,20 +1718,22 @@ class WikiPicture(Base, WikiTagged, UpsertCRUDMixin, WikiObject):
     __bind_key__ = "app"
     __table_args__ = (
         UniqueConstraint(
-            "article_id", "name",
-            name="uq_wiki_pictures_name"
+            "article_id", "slug",
+            name="uq_wiki_pictures_article_id"
         ),
     )
-    _lookup_keys = ["article_id", "name"]  # Search by topic_name, article_name and name
+    _lookup_keys = ["article_id", "slug"]  # Search by topic_slug, article_slug and slug
 
     id: Mapped[int] = mapped_column(primary_key=True)
     article_id: Mapped[int] = mapped_column(sa.ForeignKey("wiki_articles.id"))
     name: Mapped[str] = mapped_column(sa.String(length=64))
-    description: Mapped[Optional[str]] = mapped_column(sa.String(length=512))
-    path: Mapped[ioPath] = mapped_column(PathType(length=512))
-    status: Mapped[bool] = mapped_column(default=True)
-
     slug: Mapped[str] = mapped_column(sa.String(length=64))
+    author_id: Mapped[str] = mapped_column(sa.ForeignKey("users.id"))
+    timestamp: Mapped[datetime] = mapped_column(UtcDateTime, default=func.current_timestamp())
+    hash: Mapped[str] = mapped_column(sa.String(length=64))
+    extension: Mapped[str] = mapped_column(sa.String(length=8))
+    description: Mapped[Optional[str]] = mapped_column(sa.Text)
+    status: Mapped[bool] = mapped_column(default=True)
 
     # relationship
     article: Mapped[WikiArticle] = relationship(back_populates="pictures", lazy="selectin")
@@ -1760,19 +1763,30 @@ class WikiPicture(Base, WikiTagged, UpsertCRUDMixin, WikiObject):
         return self.article.slug
 
     @property
-    def absolute_path(self) -> ioPath:
-        return self.root_dir() / self.path
-
-    @property
     def tags_slug(self) -> list[str]:
         return [tag.slug for tag in self.tags]
 
-    async def set_image(self, image: bytes) -> None:
-        async with await self.absolute_path.open("wb") as f:
+    @property
+    def filename(self) -> str:
+        return f"{self.hash}.{self.extension}"
+
+    @classmethod
+    def get_path(cls, filename: str) -> ioPath:
+        return cls.wiki_dir() / filename
+
+    @property
+    def path(self) -> ioPath:
+        return self.get_path(self.filename)
+
+    @classmethod
+    async def set_image(cls, image: bytes, filename: str) -> None:
+        check_filename(filename, consts.SUPPORTED_IMAGE_EXTENSIONS)
+        path = cls.get_path(filename)
+        async with await path.open("wb") as f:
             await f.write(image)
 
     async def get_image(self) -> bytes:
-        async with await self.absolute_path.open("rb") as f:
+        async with await self.path.open("rb") as f:
             image = await f.read()
             return image
 
@@ -1785,15 +1799,23 @@ class WikiPicture(Base, WikiTagged, UpsertCRUDMixin, WikiObject):
             **lookup_keys: list[query_keys_type] | query_keys_type | None,
     ) -> Select:
         lookup_keys["status"] = True
-        topic_name = lookup_keys.pop("topic_name", None)
         topic_slug = lookup_keys.pop("topic_slug", None)
-        article_name = lookup_keys.pop("article_name", None)
         article_slug = lookup_keys.pop("article_slug", None)
+        if (
+                not "article_id" in lookup_keys
+                and not (topic_slug and article_slug)
+        ):
+            raise ValueError(
+                "You should provide either `article_id`, "
+                "or `topic_slug` and `article_slug`."
+            )
+
         stmt = super()._generate_get_query(offset, limit, order_by, **lookup_keys)
-        if any ((topic_name, topic_slug, article_name, article_slug)):
+
+        if not "article_id" in lookup_keys:
             stmt = stmt.join(WikiArticle.pictures)
             local_vars = locals()
-            for arg in ["topic_name", "topic_slug", "article_name", "article_slug"]:
+            for arg in ("topic_slug", "article_slug"):
                 value = local_vars.get(arg)
                 if arg.startswith("article"):
                     arg = arg[8:]
@@ -1806,63 +1828,82 @@ class WikiPicture(Base, WikiTagged, UpsertCRUDMixin, WikiObject):
         return stmt
 
     @classmethod
-    async def create(
+    async def _get_linked_article(
+            cls,
+            session: AsyncSession,
+            lookup_keys: dict,
+    ) -> tuple[dict, WikiArticle]:
+        topic_slug: str = lookup_keys.pop("topic_slug", None)  # ty: ignore[invalid-assignment]
+        article_slug: str = lookup_keys.pop("article_slug", None)  # ty: ignore[invalid-assignment]
+        if "article_id" in lookup_keys:
+            article = await WikiArticle.get_by_id(session, lookup_keys["article_id"])
+        else:
+            if not (topic_slug and article_slug):
+                raise ValueError(
+                    "You should provide either `article_id`, "
+                    "or `topic_slug` and `article_slug`."
+                )
+            article = await WikiArticle.get(
+                session, topic_slug=topic_slug, slug=article_slug)
+        if article is None:
+            raise WikiArticleNotFound
+        lookup_keys["article_id"] = article.id
+        return lookup_keys, article
+
+    @classmethod
+    async def create(  # ty: ignore[incompatible-method-override]
             cls,
             session: AsyncSession,
             /,
-            values: dict | None = None,  # author_id, content, extension
+            values: dict,  # content, extension
+            author_id: int,
             _on_conflict_do: on_conflict_opt = None,
             **lookup_keys: lookup_keys_type,  # article_id, name
     ) -> None:
         values = values or {}
-        topic_slug: str = lookup_keys.pop("topic_slug")  #ty: ignore[invalid-assignment]
-        article_slug: str = lookup_keys.pop("article_slug")  #ty: ignore[invalid-assignment]
-        article = await WikiArticle.get(
-            session, topic_slug=topic_slug, slug=article_slug)
-        if article is None:
-            raise WikiArticleNotFound
-        lookup_keys["article_id"] = article.id
-        # Get extension info
-        name: str = lookup_keys["name"]  # ty: ignore[invalid-assignment]
-        extension: str = values.pop("extension")
-        if not extension.startswith("."):
-            extension = f".{extension}"
-        check_filename(f"{name}{extension}", consts.SUPPORTED_IMAGE_EXTENSIONS)
-        # Get path info
-        slug = lookup_keys["slug"] = slugify(name)
-        path = cls.wiki_dir() / f"{slug}{extension}"
-        values["path"] = str(path)
-        # Create the picture info
+        lookup_keys, article = await cls._get_linked_article(session, lookup_keys)
+        lookup_keys, values = cls.inject_slug(lookup_keys, values)
+        # Save the content
         content = values.pop("content")
+        digest = sha256(content).hexdigest()
+        extension: str = values.pop("extension")
+        extension = extension.lower()
+        extension = extension.lstrip(".")
+        filename = f"{digest}.{extension}"
+        # Save the picture content
+        await cls.set_image(content, filename)
+        # Create the picture info
+        values["author_id"] = author_id
+        values["hash"] = digest
+        values["extension"] = extension
         tags_name: list[str] = values.pop("tags_name", [])
         await super().create(
             session, values=values, _on_conflict_do=_on_conflict_do, **lookup_keys)
-        picture = await cls.get(
-            session, topic_slug=topic_slug, article_slug=article_slug, name=name)
-        # Picture shouldn't be None as it was created just before
-        assert picture is not None
         if tags_name:
+            picture = await cls.get(
+                session, article_id=article.id, slug=lookup_keys["slug"])
+            # Picture shouldn't be None as it was created just before
+            assert picture is not None
             await picture.attach_tags(
                 session, AssociationWikiTagPicture, "picture_id", tags_name)
-        # Save the picture content
-        await picture.set_image(content)
 
     @classmethod
     async def update(
             cls,
             session: AsyncSession,
             /,
-            values: dict | None = None,  # author_id, content, extension
+            values: dict,  # description
+            author_id: int,
             **lookup_keys: lookup_keys_type,  # article_id, name
     ) -> None:
-        topic_slug: str = lookup_keys.pop("topic_slug")  #ty: ignore[invalid-assignment]
-        article_slug: str = lookup_keys.pop("article_slug")  #ty: ignore[invalid-assignment]
-        article = await WikiArticle.get(
-            session, topic_slug=topic_slug, slug=article_slug)
-        if article is None:
-            raise WikiArticleNotFound
+        values = values or {}
+        if "content" in values:
+            raise ValueError(
+                "You cannot update a picture content, create a new one"
+            )
+        lookup_keys, article = await cls._get_linked_article(session, lookup_keys)
         lookup_keys["article_id"] = article.id
-        lookup_keys["slug"] = slugify(lookup_keys["name"])
+        values["author_id"] = author_id
         await super().update(session, values=values, **lookup_keys)
 
     @classmethod
@@ -1870,24 +1911,18 @@ class WikiPicture(Base, WikiTagged, UpsertCRUDMixin, WikiObject):
             cls,
             session: AsyncSession,
             /,
-            **lookup_keys: lookup_keys_type,  # article_id, name
+            author_id: int,
+            **lookup_keys: lookup_keys_type,  # article_id, slug
     ) -> None:
-        topic_slug: str = lookup_keys.pop("topic_slug")  #ty: ignore[invalid-assignment]
-        article_slug: str = lookup_keys.pop("article_slug")  #ty: ignore[invalid-assignment]
-        article = await WikiArticle.get(
-            session, topic_slug=topic_slug, slug=article_slug)
-        if article is None:
-            raise WikiArticleNotFound
-        name: str = lookup_keys["name"]  # ty: ignore[invalid-assignment]
-        picture = await cls.get(session, article_id=article.id, name=name)
+        lookup_keys, article = await cls._get_linked_article(session, lookup_keys)
+        picture = await cls.get(session, article_id=article.id, slug=lookup_keys["slug"])
         if picture is None:
             raise WikiArticleNotFound
         # Mark the picture as inactive
-        await cls.update(
-            session, topic_slug=topic_slug, article_slug=article_slug, name=name,
-            values={"status": False})
-        # Rename the picture content
-        #picture = await cls.get(
-        #    session, topic_name=topic_name, article_name=article_name, name=name)
-        #new_picture_path = article.absolute_path / f"DELETED-{name}.jpeg"
-        #await picture.absolute_path.rename(new_picture_path)
+        await super().update(
+            session,
+            article_id=article.id,
+            slug=lookup_keys["slug"],
+            author_id=author_id,
+            values={"status": False},
+        )

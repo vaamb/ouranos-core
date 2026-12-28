@@ -577,16 +577,17 @@ async def add_picture(
             WikiArticlePictureCreationPayload,
             Body(description="The new picture"),
         ],
+        current_user: Annotated[UserMixin, Depends(get_current_user)],
         session: Annotated[AsyncSession, Depends(get_session)],
 ):
-    await article_or_abort(session, topic_slug=topic_slug, slug=article_slug)
+    article = await article_or_abort(session, topic_slug=topic_slug, slug=article_slug)
     try:
         wiki_picture_dict = payload.model_dump(by_alias=True)
         await WikiPicture.create(
             session,
-            topic_slug=topic_slug,
-            article_slug=article_slug,
+            article_id=article.id,
             name=wiki_picture_dict.pop("name"),
+            author_id=current_user.id,
             values=wiki_picture_dict,
         )
         return "A new wiki picture was successfully created."
@@ -610,6 +611,7 @@ async def upload_picture(
         description: Annotated[str | None, Form()] = None,
         tags: Annotated[list[str] | None, Form()] = None,
         file: UploadFile,
+        current_user: Annotated[UserMixin, Depends(get_current_user)],
         session: Annotated[AsyncSession, Depends(get_session)],
 ):
     try:
@@ -620,18 +622,18 @@ async def upload_picture(
             detail=f"{e}"
         )
     assert file.filename is not None
-    await article_or_abort(session, topic_slug=topic_slug, slug=article_slug)
     if (file.size or 0) > MAX_PICTURE_FILE_SIZE:
         raise HTTPException(
             status_code=status.HTTP_413_REQUEST_ENTITY_TOO_LARGE,
             detail="Picture too large"
         )
+    article = await article_or_abort(session, topic_slug=topic_slug, slug=article_slug)
     try:
         await WikiPicture.create(
             session,
-            topic_slug=topic_slug,
-            article_slug=article_slug,
+            article_id=article.id,
             name=name or file.filename.split(".")[0],
+            author_id=current_user.id,
             values={
                 "description": description,
                 "tags_name": tags,
@@ -674,6 +676,7 @@ async def delete_picture(
         topic_slug: topic_slug_annotation,
         article_slug: article_slug_annotation,
         picture_slug: picture_slug_annotation,
+        current_user: Annotated[UserMixin, Depends(get_current_user)],
         session: Annotated[AsyncSession, Depends(get_session)],
 ):
     picture = await WikiPicture.get(
@@ -686,8 +689,8 @@ async def delete_picture(
         )
     try:
         await WikiPicture.delete(
-            session, topic_slug=topic_slug, article_slug=article_slug,
-            name=picture.name)
+            session, article_id=picture.article_id, slug=picture_slug,
+            author_id=current_user.id)
         return f"The wiki picture '{picture_slug}' was successfully deleted."
     except Exception as e:
         raise HTTPException(

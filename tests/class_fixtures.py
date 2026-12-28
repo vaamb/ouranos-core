@@ -216,9 +216,9 @@ class WikiAware:
 
             await WikiPicture.create(
                 session,
-                topic_slug=article.topic_slug,
-                article_slug=article.slug,
+                article_id=article.id,
                 name=a_data.wiki_picture_name,
+                author_id= operator.id,
                 values={
                     "content": a_data.wiki_picture_content,
                     "extension": ".png"
