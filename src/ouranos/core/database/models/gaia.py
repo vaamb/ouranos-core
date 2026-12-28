@@ -66,7 +66,7 @@ class _Return:
 # ---------------------------------------------------------------------------
 #   Ecosystems-related models, located in db_main and db_archive
 # ---------------------------------------------------------------------------
-class Engine(Base, CachedCRUDMixin):
+class Engine(Base, CachedCRUDMixin, InConfigMixin):
     __tablename__ = "engines"
     _cache = caches.cache_engines
 
@@ -115,6 +115,7 @@ class Engine(Base, CachedCRUDMixin):
             session: AsyncSession,
             /,
             engines_id: RecentOrConnected | list[str | UUID] | None = None,
+            in_config: bool | None = True,
     ) -> Sequence[Self]:
         if not engines_id:
             engines_id = ["all"]
@@ -125,7 +126,10 @@ class Engine(Base, CachedCRUDMixin):
                 time_limit = datetime.now(timezone.utc) - timedelta(hours=TIME_LIMITS.RECENT)
                 stmt = (
                     select(cls)
-                    .where(cls.last_seen >= time_limit)
+                    .where(
+                        (cls.last_seen >= time_limit)
+                        & (cls.in_config == True)
+                    )
                     .order_by(cls.last_seen.desc())
                 )
                 result = await session.execute(stmt)
@@ -137,6 +141,8 @@ class Engine(Base, CachedCRUDMixin):
                 select(cls)
                 .order_by(cls.last_seen.desc())
             )
+            if in_config is not None:
+                stmt = stmt.where(cls.in_config == in_config)
             result = await session.execute(stmt)
             return result.scalars().all()
         elif "connected" in engines_id:
@@ -146,6 +152,8 @@ class Engine(Base, CachedCRUDMixin):
                 .where(cls.last_seen >= time_limit)
                 .order_by(cls.uid.asc())
             )
+            if in_config is not None:
+                stmt = stmt.where(cls.in_config == in_config)
             result = await session.execute(stmt)
             return result.scalars().all()
         # Check that all the list elements are of the same types as it can lead
@@ -162,6 +170,8 @@ class Engine(Base, CachedCRUDMixin):
         else:
             # Received an engine sid
             stmt = select(cls).where(cls.sid.in_(engines_id))
+        if in_config is not None:
+            stmt = stmt.where(cls.in_config == in_config)
         stmt = stmt.order_by(cls.uid.asc())
         result = await session.execute(stmt)
         return result.scalars().all()
@@ -253,7 +263,7 @@ class Ecosystem(Base, CachedCRUDMixin, InConfigMixin):
             session: AsyncSession,
             /,
             ecosystems_id: RecentOrConnected | list[str] | None = None,
-            in_config: bool | None = None,
+            in_config: bool | None = True,
     ) -> Sequence[Self]:
         if not ecosystems_id:
             ecosystems_id = ["all"]

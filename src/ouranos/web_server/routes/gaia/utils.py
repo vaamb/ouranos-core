@@ -16,9 +16,8 @@ euid_desc = "An ecosystem uid"
 h_level_desc = (
     "The sensor_level at which the sensor gathers data. Leave empty for both")
 in_config_desc = (
-    "Only select elements that are present (True) or also include the ones "
-    "that have been removed (False) from the current gaia ecosystems config "
-    "files")
+    "Select elements that are in use (True) or the ones that have been removed "
+    "(False) from the current gaia ecosystems config files")
 
 
 async def ecosystem_or_abort(
