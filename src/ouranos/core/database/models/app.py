@@ -1402,6 +1402,18 @@ class WikiObject:
     def get_rel_path(cls, abs_path: ioPath) -> ioPath:
         return abs_path.relative_to(cls.root_dir())
 
+    @staticmethod
+    def inject_slug(lookup_keys: dict, values: dict) -> tuple[dict, dict]:
+        # Generate the slug if none is provided
+        if "slug" not in lookup_keys:
+            if "name" not in lookup_keys:
+                raise ValueError("Either `name` or `slug` must be provided")
+            values["name"] = name = lookup_keys.pop("name")
+            lookup_keys["slug"] = slug = slugify(name)
+            if not slug:
+                raise ValueError("The name must contain at least one letter or digit")
+        return lookup_keys, values
+
 
 class WikiTopic(Base, WikiTagged, UpsertCRUDMixin, WikiObject):
     __tablename__ = "wiki_topics"
@@ -1437,14 +1449,7 @@ class WikiTopic(Base, WikiTagged, UpsertCRUDMixin, WikiObject):
             **lookup_keys: lookup_keys_type,
     ) -> None:
         values = values or {}
-        # Generate the slug if none is provided
-        if "slug" not in lookup_keys:
-            if "name" not in lookup_keys:
-                raise ValueError("Either `name` or `slug` must be provided")
-            values["name"] = name = lookup_keys.pop("name")
-            lookup_keys["slug"] = slug = slugify(name)
-            if not slug:
-                raise ValueError("The name must contain at least one letter or digit")
+        lookup_keys, values = cls.inject_slug(lookup_keys, values)
         # Create the topic info
         tags_name: list[str] = values.pop("tags_name", [])
         await super().create(
@@ -1546,14 +1551,7 @@ class WikiArticle(Base, WikiTagged, UpsertCRUDMixin, WikiObject):
             _on_conflict_do: on_conflict_opt = None,
             **lookup_keys: lookup_keys_type,  # Must contain "topic_slug": str and "name": str
     ) -> None:
-        # Generate the slug if none is provided
-        if "slug" not in lookup_keys:
-            if "name" not in lookup_keys:
-                raise ValueError("Either `name` or `slug` must be provided")
-            values["name"] = name = lookup_keys.pop("name")
-            lookup_keys["slug"] = slug = slugify(name)
-            if not slug:
-                raise ValueError("The name must contain at least one letter or digit")
+        lookup_keys, values = cls.inject_slug(lookup_keys, values)
         # Verify topic slug
         topic_slug = lookup_keys["topic_slug"]
         topic = await WikiTopic.get(session, slug=topic_slug)
@@ -1661,7 +1659,7 @@ class WikiArticle(Base, WikiTagged, UpsertCRUDMixin, WikiObject):
                 session,
                 topic_slug=topic_slug,
                 slug=slug,
-                values={"status": False},
+                values={"author_id": author_id, "status": False},
             )
         except IntegrityError:
             raise WikiArticleNotFound
