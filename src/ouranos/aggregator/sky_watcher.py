@@ -5,23 +5,27 @@ from datetime import date, datetime, timedelta
 from logging import getLogger, Logger
 
 from aiohttp import ClientError, ClientSession, ClientTimeout
-from pydantic import Field, field_validator, RootModel
+from pydantic import Field, field_validator
 
 import gaia_validators as gv
 from gaia_validators.utils import get_sun_times
 
-from ouranos import current_app, scheduler
+from ouranos import current_app, json, scheduler
 from ouranos.core.caches import CacheFactory
 from ouranos.core.dispatchers import DispatcherFactory
-from ouranos.core.utils import stripped_warning
+from ouranos.core.utils import format_error
 from ouranos.core.validate.base import BaseModel
 
 
 _RECENCY_LIMIT = 6 * 60 * 60
 
 
+class WeatherAPIError(Exception):
+    """The weather API was reached but didn't return the weather forecast."""
+
+
 # -------------------------------------------------------------------------------
-#   Weather
+#   Weather models and utils
 # -------------------------------------------------------------------------------
 class WeatherDataCurrent(BaseModel):
     timestamp: datetime = Field(validation_alias="dt")
@@ -110,10 +114,21 @@ async def get_weather_data(coordinates: gv.Coordinates, api_key: str) -> Weather
         async with ClientSession() as session:
             timeout = ClientTimeout(total=3.0)
             async with session.get(url, params=parameters, timeout=timeout) as resp:
-                raw_data = await resp.json()
-                return WeatherData.model_validate(raw_data)
+                if resp.status != 200:
+                    raise WeatherAPIError(
+                        f"The weather API answered with the status {resp.status} "
+                        f"({resp.reason})"
+                    )
+                content = await resp.read()
     except (ClientError, asyncio.TimeoutError) as e:
         raise ConnectionError from e
+    try:
+        raw_data = json.loads(content)
+        return WeatherData.model_validate(raw_data)
+    except (LookupError, TypeError, ValueError) as e:
+        raise WeatherAPIError(
+            "The weather API answered with data in an unexpected format"
+        ) from e
 
 
 async def get_weather_test_data(coordinates: gv.Coordinates, api_key: str) -> WeatherData:
@@ -217,6 +232,11 @@ class SkyWatcher:
             self.logger.error(
                 "Ouranos is not connected to the internet, could not update "
                 "weather data", exc_info=True)
+            await self.clear_old_weather_data()
+            return
+        except WeatherAPIError as e:
+            self.logger.error(
+                f"Could not update weather data. {format_error(e)}", exc_info=e)
             await self.clear_old_weather_data()
             return
         else:
