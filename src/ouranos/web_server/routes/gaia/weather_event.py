@@ -109,7 +109,7 @@ async def create_ecosystem_weather_event(
     weather_event_dict = payload.model_dump(mode="json")
     parameter = weather_event_dict["parameter"]
     await emit_crud_event(
-        ecosystem, gv.CrudAction.create, "weather_event",
+        session, ecosystem, gv.CrudAction.create, "weather_event",
         weather_event_dict)
     return (
         f"Request to create the weather event '{parameter}' "
@@ -155,7 +155,7 @@ async def update_ecosystem_weather_event(
     weather_event_dict = payload.model_dump(exclude_defaults=True, mode="json")
     weather_event_dict["parameter"] = parameter
     await emit_crud_event(
-        ecosystem, gv.CrudAction.update, "weather_event",
+        session, ecosystem, gv.CrudAction.update, "weather_event",
         weather_event_dict)
     return (
         f"Request to update the weather parameter '{parameter}' "
@@ -177,7 +177,7 @@ async def delete_ecosystem_weather_event(
     ecosystem = await ecosystem_or_abort(session, ecosystem_uid)
     await weather_event_or_abort(session, ecosystem.uid, parameter)
     await emit_crud_event(
-        ecosystem, gv.CrudAction.delete, "weather_event",
+        session, ecosystem, gv.CrudAction.delete, "weather_event",
         {"parameter": parameter})
     return (
         f"Request to delete the weather parameter '{parameter}' "

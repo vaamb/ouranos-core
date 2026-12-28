@@ -6,15 +6,13 @@ from fastapi import (
     APIRouter, Body, Depends, HTTPException, Path, Query, status)
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from dispatcher import AsyncDispatcher
 import gaia_validators as gv
 
 from ouranos.core.database.models.gaia import Ecosystem, NycthemeralCycle
-from ouranos.core.dispatchers import DispatcherFactory
 from ouranos.web_server.auth import is_operator
 from ouranos.web_server.dependencies import get_session
 from ouranos.web_server.routes.gaia.utils import (
-    ecosystem_or_abort, eids_desc, emit_crud_event, euid_desc)
+    ecosystem_or_abort, eids_desc, emit_crud_event, emit_crud_payload, euid_desc)
 from ouranos.web_server.validate.gaia.ecosystem import (
     EcosystemCreationPayload, EcosystemBaseInfoUpdatePayload, EcosystemInfo,
     EcosystemManagementUpdatePayload, EcosystemManagementInfo, ManagementInfo,
@@ -56,22 +54,16 @@ async def create_ecosystem(
             EcosystemCreationPayload,
             Body(description="Information about the new ecosystem"),
         ],
+        session: Annotated[AsyncSession, Depends(get_session)],
 ):
     ecosystem_dict = payload.model_dump()
-    # Special case of dispatcher.emit as the ecosystem doesn't exist yet
-    dispatcher: AsyncDispatcher = DispatcherFactory.get("application-internal")
-    await dispatcher.emit(
-        event="crud",
-        data=gv.CrudPayload(
-            routing=gv.Route(
-                engine_uid=ecosystem_dict["engine_uid"],
-            ),
-            action=gv.CrudAction.create,
-            target="ecosystem",
-            kwargs=ecosystem_dict,
-        ).model_dump(),  # ty: ignore[invalid-argument-type]  # TypedDict vs dict
-        namespace="aggregator-internal",
-    )
+    # Special case of `emit_crud_event()` as the ecosystem doesn't exist yet
+    await emit_crud_payload(session, gv.CrudPayload(
+        routing=gv.Route(engine_uid=ecosystem_dict["engine_uid"]),
+        action=gv.CrudAction.create,
+        target="ecosystem",
+        kwargs=ecosystem_dict,
+    ))
     return (
         f"Request to create the new ecosystem '{ecosystem_dict['name']}' "
         f"successfully sent to engine '{ecosystem_dict['engine_uid']}'"
@@ -109,7 +101,7 @@ async def update_ecosystem(
     ecosystem = await ecosystem_or_abort(session, ecosystem_uid)
     ecosystem_dict = payload.model_dump(exclude_defaults=True)
     await emit_crud_event(
-        ecosystem, gv.CrudAction.update, "ecosystem",
+        session, ecosystem, gv.CrudAction.update, "ecosystem",
         {"ecosystem_id": ecosystem.uid, **ecosystem_dict})
     return (
         f"Request to update the ecosystem '{ecosystem.name}' "
@@ -126,7 +118,7 @@ async def delete_ecosystem(
 ):
     ecosystem = await ecosystem_or_abort(session, ecosystem_uid)
     await emit_crud_event(
-        ecosystem, gv.CrudAction.delete, "ecosystem",
+        session, ecosystem, gv.CrudAction.delete, "ecosystem",
         {"ecosystem_id": ecosystem.uid})
     return (
         f"Request to delete the ecosystem '{ecosystem.name}' "
@@ -188,7 +180,7 @@ async def update_ecosystem_management(
     ecosystem = await ecosystem_or_abort(session, ecosystem_uid)
     management_dict = payload.model_dump(exclude_defaults=True)
     await emit_crud_event(
-        ecosystem, gv.CrudAction.update, "management", management_dict)
+        session, ecosystem, gv.CrudAction.update, "management", management_dict)
     return (
         f"Request to update the ecosystem '{ecosystem.name}'\' management "
         f"successfully sent to engine '{ecosystem.engine_uid}'",
@@ -257,7 +249,7 @@ async def update_ecosystem_lighting(
     ecosystem = await ecosystem_or_abort(session, ecosystem_uid)
     lighting_dict = payload.model_dump(exclude_defaults=True)
     await emit_crud_event(
-        ecosystem, gv.CrudAction.update, "nycthemeral_config", lighting_dict)
+        session, ecosystem, gv.CrudAction.update, "nycthemeral_config", lighting_dict)
     return (
         f"Request to update the ecosystem '{ecosystem.name}'\' lighting "
         f"successfully sent to engine '{ecosystem.engine_uid}'"

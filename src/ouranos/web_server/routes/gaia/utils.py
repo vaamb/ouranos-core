@@ -6,7 +6,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from dispatcher import AsyncDispatcher
 import gaia_validators as gv
 
-from ouranos.core.database.models.gaia import Ecosystem
+from ouranos.core.database.models.gaia import CrudRequest, Ecosystem
 from ouranos.core.dispatchers import DispatcherFactory
 
 
@@ -34,22 +34,38 @@ async def ecosystem_or_abort(
 
 
 async def emit_crud_event(
+        session: AsyncSession,
         ecosystem: Ecosystem,
         action: gv.CrudAction,
         target: str,
         data: Any
 ) -> None:
+    routing = gv.Route(engine_uid=ecosystem.engine_uid, ecosystem_uid=ecosystem.uid)
+    await emit_crud_payload(session, gv.CrudPayload(
+        routing=routing, action=action, target=target, kwargs=data))
+
+
+async def emit_crud_payload(
+        session: AsyncSession,
+        crud_payload: gv.CrudPayload,
+) -> None:
+    """Send a crud request to the aggregator, which logs it and transfers it to
+    Gaia. If the message broker is down, log it here for the aggregator to
+    transfer it later, and abort with a 503."""
+    payload: gv.CrudPayloadDict = crud_payload.model_dump()
     dispatcher: AsyncDispatcher = DispatcherFactory.get("application-internal")
-    await dispatcher.emit(
-        event="crud",
-        data=gv.CrudPayload(
-            routing=gv.Route(
-                engine_uid=ecosystem.engine_uid,
-                ecosystem_uid=ecosystem.uid
-            ),
-            action=action,
-            target=target,
-            kwargs=data,
-        ).model_dump(),  # ty: ignore[invalid-argument-type]  # TypedDict vs dict
-        namespace="aggregator-internal",
+    sent = await dispatcher.emit(
+        event="crud", data=payload, namespace="aggregator-internal")  # ty: ignore[invalid-argument-type]  # TypedDict vs dict
+    if sent:
+        return
+    await CrudRequest.log(session, payload, pending=True)
+    # `get_session()` rolls back when an exception is raised: the request needs to
+    #  be committed before
+    await session.commit()
+    raise HTTPException(
+        status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+        detail=(
+            "The message broker cannot be reached. The request has been saved and "
+            "will be sent once Gaia is connected again: do not repeat it"
+        )
     )

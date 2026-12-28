@@ -119,7 +119,7 @@ async def create_hardware(
     ecosystem = await ecosystem_or_abort(session, ecosystem_uid)
     hardware_dict = payload.model_dump()
     await emit_crud_event(
-        ecosystem, gv.CrudAction.create, "hardware", hardware_dict)
+        session, ecosystem, gv.CrudAction.create, "hardware", hardware_dict)
     return (
         f"Request to create the new hardware '{hardware_dict['name']}' "
         f"successfully sent to engine '{ecosystem.engine_uid}'"
@@ -154,7 +154,7 @@ async def update_hardware(
     hardware_dict = payload.model_dump(exclude_defaults=True)
     hardware_dict["uid"] = hardware_uid
     await emit_crud_event(
-        ecosystem, gv.CrudAction.update, "hardware", hardware_dict)
+        session, ecosystem, gv.CrudAction.update, "hardware", hardware_dict)
     return (
         f"Request to update the hardware '{hardware.name}' "
         f"successfully sent to engine '{ecosystem.engine_uid}'"
@@ -172,7 +172,7 @@ async def delete_hardware(
     ecosystem = await ecosystem_or_abort(session, ecosystem_uid)
     hardware = await hardware_or_abort(session, hardware_uid)
     await emit_crud_event(
-        ecosystem, gv.CrudAction.delete, "hardware", {"uid": hardware_uid})
+        session, ecosystem, gv.CrudAction.delete, "hardware", {"uid": hardware_uid})
     return (
         f"Request to delete the hardware '{hardware.name}' "
             f"successfully sent to engine '{ecosystem.engine_uid}'"

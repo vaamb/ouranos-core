@@ -21,7 +21,7 @@ import gaia_validators as gv
 from gaia_validators import EMPTY
 from gaia_validators.image import SerializableImage, SerializableImagePayload
 
-from ouranos import current_app, db, json
+from ouranos import current_app, db
 from ouranos.core.config.consts import TOKEN_SUBS
 from ouranos.core.database.models.abc import UpsertCRUDMixin
 from ouranos.core.database.models.app import ServiceName
@@ -311,6 +311,7 @@ class GaiaEvents(AsyncEventHandler):
             self.logger.info(
                 f"Successfully received initialization data from engine {engine_uid}.")
             await self.emit("initialization_ack", data=None)
+            await self._send_pending_crud_requests(sid, engine_uid)
         else:
             self.logger.warning(
                 f"Missing initialization data from engine {engine_uid}: {missing}.")
@@ -1156,21 +1157,38 @@ class GaiaEvents(AsyncEventHandler):
             engine = await Engine.get(session, uid=engine_uid)
             if engine is None:
                 raise ValueError("Unknown engine uid.")
-            await CrudRequest.create(
-                session,
-                uuid=UUID(data["uuid"]) if isinstance(data["uuid"], str) else data["uuid"],
-                values={
-                    "engine_uid": engine_uid,
-                    "ecosystem_uid": data["routing"]["ecosystem_uid"],
-                    "action": data["action"],
-                    "target": data["target"],
-                    "payload": json.dumps(data["kwargs"])
-                }
-            )
+            await CrudRequest.log(session, data)
             engine_sid: UUID = engine.sid
-        await self.emit(
+        if not await self._emit_crud(engine_sid, data):
+            self.logger.warning(
+                f"Could not send crud request {data['uuid']} to engine "
+                f"'{engine_uid}'. It will be sent once the engine is connected.")
+            uuid = data["uuid"]
+            async with db.scoped_session() as session:
+                await CrudRequest.update(
+                    session,
+                    uuid=UUID(uuid) if isinstance(uuid, str) else uuid,
+                    values={"pending": True})
+
+    async def _emit_crud(self, engine_sid: UUID, data: gv.CrudPayloadDict) -> bool:
+        return await self.emit(
             "crud", data=data, namespace="/gaia", to=engine_sid,   # ty: ignore[invalid-argument-type]  # TypedDict vs dict
             ttl=30)
+
+    async def _send_pending_crud_requests(self, sid: UUID, engine_uid: str) -> None:
+        """Send the requests made while the message broker was unreachable."""
+        async with db.scoped_session() as session:
+            requests = await CrudRequest.get_pending(session, engine_uid=engine_uid)
+        for request in requests:
+            if not await self._emit_crud(sid, request.to_payload()):
+                # The remaining ones will be sent upon the next connection
+                return
+            # Update them one by one, not to send any of them twice
+            async with db.scoped_session() as session:
+                await CrudRequest.update(
+                    session, uuid=request.uuid, values={"pending": False})
+            self.logger.info(
+                f"Sent pending crud request {request.uuid} to engine '{engine_uid}'.")
 
     # Response to crud event, actual path: Gaia -> Aggregator -> Api
     async def on_crud_result(

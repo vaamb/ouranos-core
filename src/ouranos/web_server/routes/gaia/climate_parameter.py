@@ -109,7 +109,7 @@ async def create_ecosystem_climate_parameter(
     climate_parameter_dict = payload.model_dump(mode="json")
     parameter = climate_parameter_dict["parameter"]
     await emit_crud_event(
-        ecosystem, gv.CrudAction.create, "climate_parameter",
+        session, ecosystem, gv.CrudAction.create, "climate_parameter",
         climate_parameter_dict)
     return (
         f"Request to create the climate parameter '{parameter}' "
@@ -155,7 +155,7 @@ async def update_ecosystem_climate_parameter(
     climate_parameter_dict = payload.model_dump(exclude_defaults=True, mode="json")
     climate_parameter_dict["parameter"] = parameter
     await emit_crud_event(
-        ecosystem, gv.CrudAction.update, "climate_parameter",
+        session, ecosystem, gv.CrudAction.update, "climate_parameter",
         climate_parameter_dict)
     return (
         f"Request to update the climate parameter '{parameter}' "
@@ -177,7 +177,7 @@ async def delete_ecosystem_climate_parameter(
     ecosystem = await ecosystem_or_abort(session, ecosystem_uid)
     await climate_parameter_or_abort(session, ecosystem.uid, parameter)
     await emit_crud_event(
-        ecosystem, gv.CrudAction.delete, "climate_parameter",
+        session, ecosystem, gv.CrudAction.delete, "climate_parameter",
         {"parameter": parameter})
     return (
         f"Request to delete the climate parameter '{parameter}' "

@@ -134,8 +134,14 @@ async def turn_actuator(
     else:
         extra = ""
     dispatcher: AsyncDispatcher = DispatcherFactory.get("application-internal")
-    await ecosystem.turn_actuator(
+    sent = await ecosystem.turn_actuator(
         dispatcher, actuator_group, mode, countdown)
+    if not sent:
+        # Don't save it: turning an actuator later could be unwanted
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="The message broker cannot be reached, the actuator was not turned"
+        )
     return (
         f"Request to turn {ecosystem.name}'s {actuator_group} "
         f"actuator to mode '{mode.name}'{extra} successfully sent."
