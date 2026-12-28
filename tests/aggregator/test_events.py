@@ -1443,7 +1443,7 @@ class TestEcosystemBackground(HardwareAware):
             mock_dispatcher: MockAsyncDispatcher,
             events_handler: GaiaEvents,
     ):
-        """The requests creating an ecosystem have no ecosystem uid to log."""
+        """The request creating an ecosystem has no ecosystem uid to log."""
         crud_payload = gv.CrudPayload(
             routing=gv.Route(engine_uid=g_data.engine_uid),
             action=gv.CrudAction.create,
@@ -1481,12 +1481,15 @@ class TestEcosystemBackground(HardwareAware):
             )
         ]
 
+        # Payloads with no dispatcher available are not dispatched, but logged
+        #  as pending CRUD task ...
         with monkeypatch.context() as broker:
             broker.setattr(mock_dispatcher, "broker_up", False)
             for payload in payloads:
                 await events_handler.crud(g_data.engine_sid, payload)
         assert not mock_dispatcher.emit_store
 
+        # ... But once an engine finishes its registration, pending tasks are sent ...
         await events_handler.on_initialization_data_sent(g_data.engine_sid)
 
         ack, *cruds = mock_dispatcher.emit_store
@@ -1497,7 +1500,7 @@ class TestEcosystemBackground(HardwareAware):
             assert not await CrudRequest.get_pending(
                 session, engine_uid=g_data.engine_uid)
 
-        # The next connection doesn't send them again
+        # ... And the next connection doesn't send them again
         mock_dispatcher.clear_store()
         await events_handler.on_initialization_data_sent(g_data.engine_sid)
         assert [emitted["event"] for emitted in mock_dispatcher.emit_store] == [

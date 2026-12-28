@@ -1959,7 +1959,7 @@ class CrudRequest(Base, UpsertCRUDMixin):
 
     uuid: Mapped[UUID] = mapped_column(primary_key=True)
     engine_uid: Mapped[str] = mapped_column(sa.ForeignKey("engines.uid"))
-    # Null when creating an ecosystem, as it doesn't exist yet
+    # Can be null when creating an ecosystem, as it hasn't been generated yet
     ecosystem_uid: Mapped[Optional[str]] = mapped_column(sa.ForeignKey("ecosystems.uid"))
     # Whether the request is still to be sent to Gaia. A request without `result`
     #  isn't always pending: Gaia can have received it and not answered (yet)

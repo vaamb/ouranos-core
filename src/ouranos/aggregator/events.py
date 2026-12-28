@@ -1143,6 +1143,11 @@ class GaiaEvents(AsyncEventHandler):
     ) -> None:
         await self._turn_actuator(sid, data)
 
+    async def send_crud_data(self, engine_sid: UUID, data: gv.CrudPayloadDict) -> bool:
+        return await self.emit(
+            "crud", data=data, namespace="/gaia", to=engine_sid,   # ty: ignore[invalid-argument-type]  # TypedDict vs dict
+            ttl=30)
+
     async def crud(
             self,
             sid: UUID,  # noqa
@@ -1159,29 +1164,27 @@ class GaiaEvents(AsyncEventHandler):
                 raise ValueError("Unknown engine uid.")
             await CrudRequest.log(session, data)
             engine_sid: UUID = engine.sid
-        if not await self._emit_crud(engine_sid, data):
+        sent = await self.send_crud_data(engine_sid, data)
+        if not sent:
             self.logger.warning(
-                f"Could not send crud request {data['uuid']} to engine "
-                f"'{engine_uid}'. It will be sent once the engine is connected.")
+                f"Could not send crud request {data['uuid']} to engine '{engine_uid}'. "
+                f"It will be sent when the engine will reconnect.")
             uuid = data["uuid"]
             async with db.scoped_session() as session:
                 await CrudRequest.update(
                     session,
                     uuid=UUID(uuid) if isinstance(uuid, str) else uuid,
-                    values={"pending": True})
-
-    async def _emit_crud(self, engine_sid: UUID, data: gv.CrudPayloadDict) -> bool:
-        return await self.emit(
-            "crud", data=data, namespace="/gaia", to=engine_sid,   # ty: ignore[invalid-argument-type]  # TypedDict vs dict
-            ttl=30)
+                    values={"pending": True},
+                )
 
     async def _send_pending_crud_requests(self, sid: UUID, engine_uid: str) -> None:
         """Send the requests made while the message broker was unreachable."""
         async with db.scoped_session() as session:
             requests = await CrudRequest.get_pending(session, engine_uid=engine_uid)
         for request in requests:
-            if not await self._emit_crud(sid, request.to_payload()):
-                # The remaining ones will be sent upon the next connection
+            sent = await self.send_crud_data(sid, request.to_payload())
+            if not sent:
+                # The remaining ones will be sent upon next connection
                 return
             # Update them one by one, not to send any of them twice
             async with db.scoped_session() as session:

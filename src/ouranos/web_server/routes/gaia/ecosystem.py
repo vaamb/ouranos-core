@@ -58,12 +58,15 @@ async def create_ecosystem(
 ):
     ecosystem_dict = payload.model_dump()
     # Special case of `emit_crud_event()` as the ecosystem doesn't exist yet
-    await emit_crud_payload(session, gv.CrudPayload(
-        routing=gv.Route(engine_uid=ecosystem_dict["engine_uid"]),
-        action=gv.CrudAction.create,
-        target="ecosystem",
-        kwargs=ecosystem_dict,
-    ))
+    await emit_crud_payload(
+        session,
+            gv.CrudPayload(
+            routing=gv.Route(engine_uid=ecosystem_dict["engine_uid"]),
+            action=gv.CrudAction.create,
+            target="ecosystem",
+            kwargs=ecosystem_dict,
+        )
+    )
     return (
         f"Request to create the new ecosystem '{ecosystem_dict['name']}' "
         f"successfully sent to engine '{ecosystem_dict['engine_uid']}'"

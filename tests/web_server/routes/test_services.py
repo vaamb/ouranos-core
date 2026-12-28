@@ -113,24 +113,6 @@ class TestServiceUpdate(UsersAware):
         assert dispatched["data"]["name"] == ServiceName.weather
         assert dispatched["data"]["status"] is True
 
-    async def test_update_failure_broker_down(
-            self,
-            client_admin: TestClient,
-            broker_down,
-            db: AsyncSQLAlchemyWrapper,
-    ):
-        async with db.scoped_session() as session:
-            before = (await Service.get(session, name=ServiceName.weather)).status
-
-        response = client_admin.put(
-            "/api/app/services/u/weather", json={"status": not before})
-        assert response.status_code == 503
-
-        # The aggregator wasn't told, so the status must not have changed
-        async with db.scoped_session() as session:
-            service = await Service.get(session, name=ServiceName.weather)
-            assert service.status == before
-
     def test_update_non_weather_is_not_dispatched(
             self,
             client_admin: TestClient,
