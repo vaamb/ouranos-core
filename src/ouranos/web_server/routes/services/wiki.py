@@ -19,7 +19,7 @@ from ouranos.web_server.routes.services.utils import service_enabled
 from ouranos.web_server.validate.wiki import (
     WikiArticleContent,  WikiArticleInfo, WikiArticleVersionInfo,
     WikiArticleCreationPayload, WikiArticleUpdatePayload,
-    WikiArticlePictureInfo, WikiArticlePictureCreationPayload,
+    WikiArticlePictureInfo,
     WikiTagCreationPayload, WikiTagInfo, WikiTagUpdatePayload,
     WikiTopicCreationPayload, WikiTopicInfo, WikiTopicTemplatePayload,
     WikiTopicUpdatePayload)
@@ -611,7 +611,6 @@ async def upload_picture(
                 "description": description,
                 "tags_name": tags,
                 "content": await file.read(),
-                "extension": file.filename.split(".")[1],
             },
         )
         return "A new wiki picture was successfully uploaded."
