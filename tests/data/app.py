@@ -1,6 +1,8 @@
 from datetime import datetime, timedelta, timezone
 
+import cv2
 import gaia_validators as gv
+import numpy as np
 
 from ouranos.core.database.models.app import CalendarEventVisibility
 from ouranos.core.utils import slugify
@@ -43,4 +45,7 @@ wiki_article_name = "Article"
 wiki_article_slug = slugify(wiki_article_name)
 wiki_article_content = "Content"
 wiki_picture_name = "Picture"
-wiki_picture_content = b"Picture"
+# A small synthetic image: a green square on a white background
+wiki_picture_array = np.full((30, 40, 3), 255, dtype=np.uint8)
+wiki_picture_array[10:20, 10:20] = (0, 128, 0)
+wiki_picture_content: bytes = cv2.imencode(".png", wiki_picture_array)[1].tobytes()
