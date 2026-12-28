@@ -1630,8 +1630,8 @@ class WikiArticle(Base, WikiTagged, UpsertCRUDMixin, WikiObject):
                 values={
                     "author_id": article.author_id,
                     "timestamp": article.timestamp,
-                    "content": values.get("content") or article.content,
-                    "description": values.get("description") or article.description,
+                    "content": article.content,
+                    "description": article.description,
                 }
             )
             values["version"] = article.version + 1
