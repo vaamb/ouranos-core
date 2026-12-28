@@ -15,6 +15,7 @@ from ouranos.core.database.models.gaia import (
     SensorDataRecord, WeatherEvent)
 from ouranos.core.database.models.system import (
     System, SystemDataCache, SystemDataRecord)
+from ouranos.core.utils import slugify
 
 import tests.data.app as a_data
 from tests.data.auth import admin, operator, user
@@ -194,20 +195,18 @@ class WikiAware:
     @pytest_asyncio.fixture(scope="class", autouse=True)
     async def add_wiki(self, db: AsyncSQLAlchemyWrapper):
         async with db.scoped_session() as session:
-            await WikiTopic.create(
+            topic = await WikiTopic.get_or_create(
                 session,
                 name=a_data.wiki_topic_name,
                 values={
                     "description": "Useless",
                 },
             )
+            await topic.create_template(session, template=a_data.wiki_article_content)
 
-            topic = await WikiTopic.get(session, name=a_data.wiki_topic_name)
-            await topic.create_template(a_data.wiki_article_content)
-
-            await WikiArticle.create(
+            article = await WikiArticle.get_or_create(
                 session,
-                topic_name=a_data.wiki_topic_name,
+                topic_slug=topic.slug,
                 name=a_data.wiki_article_name,
                 author_id= operator.id,
                 values={
@@ -217,9 +216,9 @@ class WikiAware:
 
             await WikiPicture.create(
                 session,
-                topic_name=a_data.wiki_topic_name,
-                article_name=a_data.wiki_article_name,
+                article_id=article.id,
                 name=a_data.wiki_picture_name,
+                author_id= operator.id,
                 values={
                     "content": a_data.wiki_picture_content,
                     "extension": ".png"

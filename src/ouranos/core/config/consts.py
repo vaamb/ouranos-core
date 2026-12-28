@@ -7,7 +7,7 @@ START_TIME = datetime.now(timezone.utc).replace(microsecond=0)
 
 # Contracts
 GAIA_CONTRACT = 2
-REST_CONTRACT = 3
+REST_CONTRACT = 4
 SOCKETIO_CONTRACT = 2
 
 # Timeout
@@ -15,7 +15,7 @@ ECOSYSTEM_TIMEOUT = 60
 
 
 # File size
-MAX_TEXT_FILE_SIZE = 10 * 1024 * 1024
+MAX_TEXT_FILE_SIZE = 32 * 1024
 MAX_PICTURE_FILE_SIZE = 10 * 1024 * 1024
 
 # File extensions

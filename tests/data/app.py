@@ -3,7 +3,7 @@ from datetime import datetime, timedelta, timezone
 import gaia_validators as gv
 
 from ouranos.core.database.models.app import CalendarEventVisibility
-
+from ouranos.core.utils import slugify
 
 timestamp_now = datetime.now(timezone.utc)
 
@@ -38,7 +38,9 @@ calendar_event_private = {
 
 
 wiki_topic_name = "Topic"
+wiki_topic_slug = slugify(wiki_topic_name)
 wiki_article_name = "Article"
+wiki_article_slug = slugify(wiki_article_name)
 wiki_article_content = "Content"
 wiki_picture_name = "Picture"
 wiki_picture_content = b"Picture"
