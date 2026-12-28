@@ -1528,7 +1528,7 @@ class WikiArticle(Base, WikiTagged, UpsertCRUDMixin, WikiObject):
     pictures: Mapped[list[WikiPicture]] = relationship(back_populates="article")
     tags: Mapped[list[WikiTag]] = relationship(
         back_populates="articles", secondary=AssociationWikiTagArticle.__table__, lazy="selectin")
-    versions: Mapped[WikiArticleVersion] = relationship(back_populates="article", lazy="selectin")
+    versions: Mapped[list[WikiArticleVersion]] = relationship(back_populates="article")
     author: Mapped[User] = relationship()
 
     def __repr__(self) -> str:
