@@ -11,7 +11,7 @@ from ouranos.core.utils import slugify
 from tests.data.app import (
     wiki_article_content, wiki_article_name, wiki_article_slug, wiki_picture_name, 
     wiki_topic_name, wiki_topic_slug)
-from tests.data.auth import operator
+from tests.data.auth import admin, operator
 from tests.class_fixtures import ServicesEnabled, UsersAware, WikiAware
 
 
@@ -363,32 +363,64 @@ class TestWikiArticles(ServicesEnabled, UsersAware, WikiAware):
             assert article is None
 
     async def test_get_history(self, client: TestClient, db: AsyncSQLAlchemyWrapper):
-        # Create a new version
+        lookup_keys = {"topic_slug": wiki_topic_slug, "slug": wiki_article_slug}
+        # Update the article twice, first its content, then only its description
+        async with db.scoped_session() as session:
+            article = await WikiArticle.get(session, **lookup_keys)
+            assert article is not None
+            article_id = article.id
+            first_version = article.version
+            first_content = article.content
+            first_description = article.description
+            first_timestamp = article.timestamp
+
+        second_content = "Second content"
         async with db.scoped_session() as session:
             await WikiArticle.update(
-                session,
-                topic_slug=wiki_topic_slug,
-                slug=wiki_article_slug,
-                author_id=operator.id,
-                values={"description": "A real description"},
-            )
+                session, author_id=admin.id, values={"content": second_content},
+                **lookup_keys)
+        async with db.scoped_session() as session:
+            await WikiArticle.update(
+                session, author_id=operator.id,
+                values={"description": "A real description"}, **lookup_keys)
 
-            article = await WikiArticle.get(
-                session, topic_slug=wiki_topic_slug, slug=wiki_article_slug)
+        # The article holds the last version ...
+        async with db.scoped_session() as session:
+            article = await WikiArticle.get(session, **lookup_keys)
             assert article is not None
-            assert article.version == 2
+            assert article.version == first_version + 2
+            assert article.content == second_content
+            assert article.description == "A real description"
+            assert article.author_id == operator.id
 
+            # ... and the history what each update replaced, not what it wrote
+            second, first = await WikiArticleVersion.get_multiple(
+                session, article_id=article_id, limit=2,
+                order_by=WikiArticleVersion.version.desc())
+            assert first.version == first_version
+            assert first.content == first_content
+            assert first.description == first_description
+            assert first.author_id == operator.id
+            assert first.timestamp == first_timestamp
+
+            assert second.version == first_version + 1
+            assert second.content == second_content
+            assert second.description == first_description
+            assert second.author_id == admin.id
+            assert second.timestamp > first_timestamp
+
+        # The route returns the past versions, the latest first
         response = client.get(
             f"/api/app/services/wiki/topics/u/{wiki_topic_slug}/"
             f"u/{wiki_article_slug}/history")
         assert response.status_code == 200
 
         data = json.loads(response.text)
-        assert len(data) == 1
+        assert [version["version"] for version in data[:2]] == [
+            first_version + 1, first_version]
+        assert [version["author_id"] for version in data[:2]] == [admin.id, operator.id]
         assert data[0]["topic"] == wiki_topic_name
         assert data[0]["article"] == wiki_article_name
-        assert data[0]["version"] == 1
-        assert data[0]["author_id"] == operator.id
 
 
 @pytest.mark.asyncio
