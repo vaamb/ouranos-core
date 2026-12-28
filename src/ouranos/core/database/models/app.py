@@ -1532,7 +1532,12 @@ class WikiArticle(Base, WikiTagged, UpsertCRUDMixin, WikiObject):
     author: Mapped[User] = relationship()
 
     def __repr__(self) -> str:
-        return f"<WikiArticle({self.topic_name}-{self.name}, slug={self.topic_slug}-{self.slug})>"
+        return (
+            f"<WikiArticle("
+            f"{self.topic_name}-{self.name}, "
+            f"slug={self.topic_slug}-{self.slug}"
+            f")>"
+        )
 
     @property
     def topic_name(self) -> str:
@@ -1691,8 +1696,7 @@ class WikiArticleVersion(Base, UpsertCRUDMixin):
 
     def __repr__(self) -> str:
         return (
-            f"<WikiArticleModification({self.article_id}, "
-            f"timestamp={self.timestamp}, modification_type={self.modification_type})>"
+            f"<WikiArticleModification({self.article_id}, version={self.version})>"
         )
 
     @property
@@ -1712,6 +1716,7 @@ class WikiArticleVersion(Base, UpsertCRUDMixin):
     ) -> Self | None:
         return await cls.get(
             session, article_id=article_id, limit=1, order_by=cls.version.desc())
+
 
 class WikiPicture(Base, WikiTagged, UpsertCRUDMixin, WikiObject):
     __tablename__ = "wiki_pictures"
@@ -1742,8 +1747,10 @@ class WikiPicture(Base, WikiTagged, UpsertCRUDMixin, WikiObject):
 
     def __repr__(self) -> str:
         return (
-            f"<WikiPicture({self.topic_name}-{self.article_name}-{self.name}, "
-            f"path={self.path})>"
+            f"<WikiPicture("
+            f"{self.topic_name}-{self.article_name}-{self.name}, "
+            f"slug={self.topic_slug}-{self.article_slug}-{self.slug}"
+            f")>"
         )
 
     @property
