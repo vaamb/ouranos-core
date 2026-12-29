@@ -113,7 +113,9 @@ def run_migrations_offline() -> None:
                 context.run_migrations(engine_name=name)
 
 
-def do_run_migrations(connection: Connection, engines: dict) -> None:
+def do_run_migrations(_connection: Connection, engines: dict) -> None:
+    # The connection has been opened in `run_async_migrations()` and stored in the
+    # engines dict
     for name, rec in engines.items():
         async_conn: AsyncConnection = rec["connection"]
         rec['sync_connection'] = conn = async_conn.sync_connection
