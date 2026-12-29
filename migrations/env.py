@@ -14,6 +14,8 @@ from alembic.util import CommandError
 import ouranos
 from ouranos import db
 from ouranos.core.config import get_db_dir
+from ouranos.core.database.models import (  # noqa: F401
+    app, archives, gaia, logging as logging_models, system)
 
 
 if t.TYPE_CHECKING:
