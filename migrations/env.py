@@ -61,33 +61,23 @@ del binds_keys[index]
 
 config.set_main_option("databases", ",".join(binds_keys))
 
+# Set the URI in the config and gather the metadata of each database
 create_db_dir = False
+target_metadata = {}
 for name in binds_keys:
-    if name == base_bind:
-        bind_key = None
-    else:
-        bind_key = name
+    bind_key = None if name == base_bind else name
+
     uri = db.get_uri_for_bind(bind_key)  # Will print a warning for "ecosystems" which is the default DB
     if "sqlite" in uri:
         create_db_dir = True
     config.set_section_option(name, "sqlalchemy.url", uri)
 
+    target_metadata[name] = MetaData()
+    for table in db.get_tables_for_bind(bind_key):
+        table.to_metadata(target_metadata[name])
+
 if create_db_dir:
     get_db_dir()
-
-# Create the metadata dict
-target_metadata = {
-    binds_key: MetaData()
-    for binds_key in binds_keys
-}
-for name in binds_keys:
-    if name == base_bind:
-        bind_key = None
-    else:
-        bind_key = name
-    tables = db.get_tables_for_bind(bind_key)
-    for table in tables:
-        table.to_metadata(target_metadata[name])
 
 
 # Restrict the command to some databases with
