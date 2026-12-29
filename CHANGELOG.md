@@ -59,6 +59,9 @@
   forever (#546)
 - The aggregator starts without its archiver, sky watcher or file server when one of them fails
   to start: the error is logged and Gaia's data are still received (#546)
+- The migration script scoping the hardware groups to their ecosystem failed on MySQL/MariaDB,
+  which refused to drop the only index used by a foreign key. An upgrade interrupted by this
+  error can be run again
 
 ### Development
 - Tests of the startup failures: the common resources are released or kept for the other

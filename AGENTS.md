@@ -177,6 +177,10 @@ Shared data types come from the companion package **`gaia_validators`**
 - Freeze the column types in a revision (e.g. `sa.Enum("a", "b", name=...)`),
   never import `gv` or the models, and convert the data when a column's
   meaning changes instead of resetting it to a default.
+- Write revisions as flat, explicit steps, with as few helper functions and loops
+  as possible, even if they get longer: each step must be easy to repeat by hand
+  when an upgrade fails midway (MySQL/MariaDB can't roll back schema changes).
+  Helpers looking up constraint names are fine.
 - Migrations only alter existing tables: never create a table in one,
   `create_db_tables()` creates new tables at startup.
 - **Do NOT** modify `.github/workflows/`.

@@ -133,6 +133,14 @@ def upgrade_ecosystems() -> None:
 
     # Link the hardware to the groups by (ecosystem, name)
     foreign_keys = get_foreign_key_names("association_hardware_groups", "group_id")
+    # MySQL/MariaDB require an index on the foreign key columns, and the unique
+    #  constraint dropped below is the only one covering "hardware_uid". The index
+    #  is kept by the downgrade, so it might already exist
+    if bind.dialect.name in ("mariadb", "mysql"):
+        index_name = "fk_association_hardware_groups_hardware_uid_hardware"
+        indexes = sa.inspect(bind).get_indexes("association_hardware_groups")
+        if index_name not in {index["name"] for index in indexes}:
+            op.create_index(index_name, "association_hardware_groups", ["hardware_uid"])
     with op.batch_alter_table("association_hardware_groups") as batch_op:
         for name in foreign_keys:
             batch_op.drop_constraint(name, type_="foreignkey")
