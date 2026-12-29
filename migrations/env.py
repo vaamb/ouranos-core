@@ -9,18 +9,19 @@ from sqlalchemy.engine import Connection
 from sqlalchemy.ext.asyncio import async_engine_from_config
 
 from alembic import context
+from alembic.util import CommandError
 
 import ouranos
 from ouranos import db
 from ouranos.core.config import get_db_dir
+from ouranos.core.database.models import (  # noqa: F401
+    app, archives, gaia, logging as logging_models, system)
 
 
 if t.TYPE_CHECKING:
     from sqlalchemy.ext.asyncio import AsyncEngine
     from sqlalchemy.ext.asyncio import AsyncConnection
 
-
-USE_TWOPHASE = False
 
 # this is the Alembic Config object, which provides
 # access to the values within the .ini file in use.
@@ -32,67 +33,52 @@ if config.config_file_name is not None:
     fileConfig(config.config_file_name)
 logger = logging.getLogger("alembic.env")
 
-# gather section names referring to different
-# databases.  These are named "engine1", "engine2"
-# in the sample .ini file.
-db_names = config.get_main_option("databases", "")
-
-# add your model's MetaData objects here
-# for 'autogenerate' support.  These must be set
-# up to hold just those tables targeting a
-# particular database. table.tometadata() may be
-# helpful here in case a "copy" of
-# a MetaData is needed.
-# from myapp import mymodel
-# target_metadata = {
-#       'engine1':mymodel.metadata1,
-#       'engine2':mymodel.metadata2
-# }
 
 ouranos_cfg = ouranos.setup_config()
 db.init(ouranos_cfg)
 
-# Patch config
+
+# Inject database names in the config
 base_bind = "ecosystems"
-binds_keys = [base_bind, *db.config.binds.keys()]
-index = binds_keys.index("transient")
-del binds_keys[index]
+binds_keys = [
+    base_bind,
+    *[bind for bind in db.config.binds.keys() if bind != "transient"]
+]
 
 config.set_main_option("databases", ",".join(binds_keys))
 
+
+# Inject URIs in the config and gather the metadata of each database
 create_db_dir = False
+target_metadata = {}
 for name in binds_keys:
-    if name == base_bind:
-        bind_key = None
-    else:
-        bind_key = name
+    bind_key = None if name == base_bind else name
+
     uri = db.get_uri_for_bind(bind_key)  # Will print a warning for "ecosystems" which is the default DB
     if "sqlite" in uri:
         create_db_dir = True
     config.set_section_option(name, "sqlalchemy.url", uri)
 
+    target_metadata[name] = MetaData()
+    for table in db.get_tables_for_bind(bind_key):
+        table.to_metadata(target_metadata[name])
+
 if create_db_dir:
     get_db_dir()
 
-# Create the metadata dict
-target_metadata = {
-    binds_key: MetaData()
-    for binds_key in binds_keys
-}
-for name in binds_keys:
-    if name == base_bind:
-        bind_key = None
-    else:
-        bind_key = name
-    tables = db.get_tables_for_bind(bind_key)
-    for table in tables:
-        table.to_metadata(target_metadata[name])
 
-
-# other values from the config, defined by the needs of env.py,
-# can be acquired:
-# my_important_option = config.get_main_option("my_important_option")
-# ... etc.
+# Restrict the command to some databases with
+#   alembic -x db=archive upgrade head
+#   alembic -x db=app,system current
+selected = context.get_x_argument(as_dictionary=True).get("db")
+if selected is not None:
+    selected_keys = [name.strip() for name in selected.split(",")]
+    for name in selected_keys:
+        if name not in binds_keys:
+            raise CommandError(
+                f"Unknown database '{name}', choose from: {', '.join(binds_keys)}"
+            )
+    binds_keys = selected_keys
 
 
 def run_migrations_offline() -> None:
@@ -105,11 +91,7 @@ def run_migrations_offline() -> None:
 
     Calls to context.execute() here emit the given string to the
     script output.
-
     """
-    # for the --sql use case, run migrations for each URL into
-    # individual files.
-
     engines = {}
     for name in binds_keys:
         engines[name] = rec = {}
@@ -131,17 +113,13 @@ def run_migrations_offline() -> None:
                 context.run_migrations(engine_name=name)
 
 
-def do_run_migrations(connection: Connection, engines: dict) -> None:
-    # for the direct-to-DB use case, start a transaction on all
-    # engines, then run all migrations, then commit all transactions.
-
+def do_run_migrations(_connection: Connection, engines: dict) -> None:
+    # The connection has been opened in `run_async_migrations()` and stored in the
+    # engines dict
     for name, rec in engines.items():
         async_conn: AsyncConnection = rec["connection"]
         rec['sync_connection'] = conn = async_conn.sync_connection
-        if USE_TWOPHASE:
-            rec["transaction"] = conn.begin_twophase()
-        else:
-            rec["transaction"] = conn.begin()
+        rec["transaction"] = conn.begin()
 
     try:
         for name, rec in engines.items():
@@ -153,10 +131,6 @@ def do_run_migrations(connection: Connection, engines: dict) -> None:
                 target_metadata=target_metadata.get(name),
             )
             context.run_migrations(engine_name=name)
-
-        if USE_TWOPHASE:
-            for rec in engines.values():
-                rec["transaction"].prepare()
 
         for rec in engines.values():
             rec["transaction"].commit()
@@ -172,9 +146,7 @@ def do_run_migrations(connection: Connection, engines: dict) -> None:
 async def run_async_migrations() -> None:
     """In this scenario we need to create an Engine
     and associate a connection with the context.
-
     """
-
     engines = {}
     for name in binds_keys:
         engines[name] = rec = {}
@@ -190,7 +162,7 @@ async def run_async_migrations() -> None:
         await conn.start()
 
     # Run migration inside a greenlet spawn
-    await engines[base_bind]["connection"].run_sync(do_run_migrations, engines)
+    await engines[binds_keys[0]]["connection"].run_sync(do_run_migrations, engines)
 
     for rec in engines.values():
         await rec["connection"].close()
@@ -201,9 +173,7 @@ def run_migrations_online() -> None:
 
     In this scenario we need to create an Engine
     and associate a connection with the context.
-
     """
-
     asyncio.run(run_async_migrations())
 
 
