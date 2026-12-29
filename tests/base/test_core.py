@@ -1,6 +1,7 @@
 from contextlib import suppress
 import logging
 from multiprocessing import Manager
+from multiprocessing.context import SpawnProcess
 from pathlib import Path
 import signal
 from time import monotonic, sleep
@@ -14,6 +15,7 @@ from fastapi.responses import JSONResponse
 from ouranos import current_app
 from ouranos.core.config import consts, ConfigDict, ConfigHelper
 from ouranos.core.exceptions import ContractVersionError
+from ouranos.core.globals import scheduler
 from ouranos.core.plugins_manager import PluginManager
 from ouranos.core.utils import SingletonMeta
 from ouranos.sdk.host import Host, StartupError
@@ -28,6 +30,14 @@ def _ignore_sigterm(ready) -> None:
     signal.signal(signal.SIGTERM, signal.SIG_IGN)
     ready.set()
     sleep(30)
+
+
+class FailingWorkerFunctionality(DummyFunctionality):
+    """Fails to start. Module-level so that spawned processes can import it"""
+    workers = 1
+
+    async def startup(self):
+        raise ValueError("Startup failed")
 
 
 @pytest.fixture
@@ -120,6 +130,83 @@ class TestFunctionality:
         with pytest.raises(RuntimeError):
             await func.complete_shutdown()
 
+    @staticmethod
+    def _make_failing(config: ConfigDict, failing_step: str) -> DummyFunctionality:
+        """A functionality whose `failing_step` raises until `repair()` is called."""
+        class FailingFunctionality(DummyFunctionality):
+            fail: bool = True
+
+            def repair(self) -> None:
+                self.fail = False
+
+            async def initialize(self) -> None:
+                if self.fail and failing_step == "initialize":
+                    raise ValueError("initialize failed")
+
+            async def startup(self) -> None:
+                if self.fail and failing_step == "startup":
+                    raise ValueError("startup failed")
+                await super().startup()
+
+        return FailingFunctionality(config)
+
+    @pytest.mark.parametrize("failing_step", ["initialize", "startup"])
+    async def test_startup_failure_releases_resources(
+            self,
+            config: ConfigDict,
+            failing_step: str,
+    ):
+        """A failed startup gives back the common resources it took.
+
+        Otherwise the reference would never be released: the scheduler would
+        outlive every functionality.
+        """
+        func = self._make_failing(config, failing_step)
+
+        with pytest.raises(ValueError, match=f"{failing_step} failed"):
+            await func.complete_startup()
+
+        assert not func.started
+        assert func.common_resources_state.used_by == 0
+        assert not scheduler.running
+        # It never started, so there is nothing to shut down
+        with pytest.raises(RuntimeError):
+            await func.complete_shutdown()
+
+        # The same instance can start, with fresh resources, once repaired
+        func.repair()
+        await func.complete_startup()
+        assert func.started
+        assert func.common_resources_state.used_by == 1
+        assert scheduler.running
+        await func.complete_shutdown()
+        assert func.common_resources_state.used_by == 0
+        assert not scheduler.running
+
+    async def test_startup_failure_keeps_shared_resources(self, config: ConfigDict):
+        """A failed startup only gives back its own reference: the resources
+        still used by another functionality must survive it."""
+        healthy = DummyFunctionality(config)
+        failing = self._make_failing(config, "startup")
+
+        await healthy.complete_startup()
+        try:
+            scheduler.add_job(lambda: None, "cron", hour="0", id="healthy-job")
+
+            with pytest.raises(ValueError, match="startup failed"):
+                await failing.complete_startup()
+
+            assert healthy.common_resources_state.used_by == 1
+            assert scheduler.running
+            # Clearing the resources would have removed the jobs
+            assert scheduler.get_job("healthy-job") is not None
+        finally:
+            await healthy.complete_shutdown()
+
+        # The last user is gone, the resources can go too
+        assert healthy.common_resources_state.used_by == 0
+        assert not scheduler.running
+
 
 @pytest.mark.asyncio
 class TestPlugin:
@@ -200,6 +287,72 @@ class TestPlugin:
         assert manager_dict["value"] == 42
         await plugin.shutdown()
         assert not plugin.is_started
+
+    async def test_plugin_worker_spawn_failure(
+            self,
+            config: ConfigDict,
+            dummy_plugin: Plugin,
+            monkeypatch: pytest.MonkeyPatch,
+    ):
+        """If a worker cannot be spawned, the ones already running are stopped.
+
+        The plugin is then considered stopped, so nothing else would ever stop
+        them.
+        """
+        dummy_plugin.setup_config(config)
+        monkeypatch.setattr(DummyFunctionality, "workers", 2)
+        spawned: list[SpawnProcess] = []
+        real_spawn = _SubprocessExecutor._spawn
+
+        def spawn_only_one(executor: _SubprocessExecutor, name: str) -> SpawnProcess:
+            if spawned:
+                raise OSError("Cannot allocate memory")
+            process = real_spawn(executor, name)
+            assert process.is_alive()
+            spawned.append(process)
+            return process
+
+        with monkeypatch.context() as m:
+            m.setattr(_SubprocessExecutor, "_spawn", spawn_only_one)
+            with pytest.raises(OSError, match="Cannot allocate memory"):
+                await dummy_plugin.startup()
+
+        assert len(spawned) == 1
+        # Stopped, and reaped so not a zombie
+        assert not spawned[0].is_alive()
+        assert spawned[0].exitcode is not None
+        assert not dummy_plugin.is_started
+        with pytest.raises(RuntimeError):
+            dummy_plugin.executor
+
+        # The plugin can be started once workers can be spawned again
+        await dummy_plugin.startup()
+        assert len(dummy_plugin.executor.subprocesses) == 2
+        await dummy_plugin.shutdown()
+
+    async def test_plugin_worker_startup_failure(self, config: ConfigDict):
+        """A functionality failing to start inside its worker ends the worker.
+
+        `Plugin.startup()` doesn't wait for the workers, so it cannot raise: the
+        worker has to exit with an error for `keep_alive()` to notice it.
+        """
+        plugin = Plugin(FailingWorkerFunctionality, name="failing", contract_versions={})
+        plugin.setup_config(config)
+
+        await plugin.startup()
+        executor = plugin.executor
+        assert isinstance(executor, _SubprocessExecutor)
+        worker = executor.subprocesses[0]
+        try:
+            worker.join(timeout=15.0)
+            assert worker.exitcode == 1
+        finally:
+            await plugin.shutdown()
+
+        assert not worker.is_alive()
+        assert not plugin.is_started
+        with pytest.raises(RuntimeError):
+            executor.subprocesses
 
     async def test_plugin_worker(self, config: ConfigDict, dummy_plugin: Plugin):
         """Test plugin operation with worker processes.

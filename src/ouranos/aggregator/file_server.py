@@ -83,9 +83,23 @@ class FileServer:
             self.logger.debug("The file server is not needed")
             return
         self.logger.info("Starting the file server")
-        self._future = asyncio.ensure_future(self.server.serve())
+
+        async def serve() -> None:
+            try:
+                await self.server.serve()
+            except SystemExit as e:
+                # uvicorn exits when it cannot start (e.g. its port is in use).
+                # Convert it here: a `SystemExit` leaving a task stops the loop
+                raise RuntimeError("The file server could not start") from e
+
+        serve_task = self._future = asyncio.ensure_future(serve())
         # Wait for uvicorn to finish booting
         while not self.server.started:
+            if serve_task.done():
+                # It is not started after all, and can be started again
+                self._future = None
+                await serve_task
+                raise RuntimeError("The file server stopped during startup")
             await asyncio.sleep(0.1)
         host = self.server.config.host
         port = self.server.config.port
