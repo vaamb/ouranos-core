@@ -21,8 +21,6 @@ if t.TYPE_CHECKING:
     from sqlalchemy.ext.asyncio import AsyncConnection
 
 
-USE_TWOPHASE = False
-
 # this is the Alembic Config object, which provides
 # access to the values within the .ini file in use.
 config = context.config
@@ -138,10 +136,7 @@ def do_run_migrations(connection: Connection, engines: dict) -> None:
     for name, rec in engines.items():
         async_conn: AsyncConnection = rec["connection"]
         rec['sync_connection'] = conn = async_conn.sync_connection
-        if USE_TWOPHASE:
-            rec["transaction"] = conn.begin_twophase()
-        else:
-            rec["transaction"] = conn.begin()
+        rec["transaction"] = conn.begin()
 
     try:
         for name, rec in engines.items():
@@ -153,10 +148,6 @@ def do_run_migrations(connection: Connection, engines: dict) -> None:
                 target_metadata=target_metadata.get(name),
             )
             context.run_migrations(engine_name=name)
-
-        if USE_TWOPHASE:
-            for rec in engines.values():
-                rec["transaction"].prepare()
 
         for rec in engines.values():
             rec["transaction"].commit()
