@@ -12,6 +12,7 @@ import numpy as np
 import pytest
 from pydantic import ValidationError
 from sqlalchemy import delete
+from sqlalchemy.exc import IntegrityError
 
 from dispatcher import AsyncDispatcher
 import gaia_validators as gv
@@ -22,9 +23,9 @@ from ouranos import current_app, json
 from ouranos.aggregator.events import GaiaEvents
 from ouranos.aggregator.sky_watcher import SkyWatcher
 from ouranos.core.database.models.gaia import (
-    ActuatorRecord, ActuatorState, Chaos, ClimateParameter, CrudRequest,
-    Ecosystem, Engine, Hardware, NycthemeralCycle, Place, Plant, SensorAlarm,
-    SensorDataCache, SensorDataRecord, WeatherEvent)
+    ActuatorRecord, ActuatorState, CameraPicture, Chaos, ClimateParameter,
+    CrudRequest, Ecosystem, Engine, Hardware, NycthemeralCycle, Place, Plant,
+    SensorAlarm, SensorDataCache, SensorDataRecord, WeatherEvent)
 from ouranos.core.exceptions import NotRegisteredError
 from ouranos.core.utils import create_time_window
 
@@ -1828,7 +1829,6 @@ class TestPicture:
         assert os.path.exists(expected_image_path), "Image file was not saved"
 
         # Verify that the metadata has been logged
-        from ouranos.core.database.models.gaia import CameraPicture
         async with db.scoped_session() as session:
             picture = await CameraPicture.get(
                 session,
@@ -1841,6 +1841,90 @@ class TestPicture:
             assert picture.depth == "uint8"
             assert picture.timestamp == timestamp
             assert picture.other_metadata == {"test_metadata": "test_value"}
+
+    @staticmethod
+    def make_image(camera_uid: str, **metadata) -> SerializableImage:
+        return SerializableImage(
+            array=np.zeros((2, 2, 3), dtype=np.uint8),
+            metadata={
+                "camera_uid": camera_uid,
+                "timestamp": datetime.now(timezone.utc).isoformat(),
+                **metadata,
+            },
+        )
+
+    async def test_picture_arrays_skip_bad_pictures(
+            self,
+            mock_dispatcher: MockAsyncDispatcher,
+            events_handler: GaiaEvents,
+            db: AsyncSQLAlchemyWrapper,
+    ):
+        """Test that the bad pictures are skipped without losing the good ones,
+        be they before or after."""
+        good = ["goodCamera000001", "goodCamera000002"]
+        unknown = "unknownCamera001"
+        payload = SerializableImagePayload(
+            uid=g_data.ecosystem_uid,
+            data=[
+                self.make_image(good[0]),
+                self.make_image("../../../../evil"),
+                self.make_image("badTimestamp0001", timestamp="yesterday"),
+                self.make_image(unknown),
+                self.make_image(good[1]),
+            ],
+        )
+
+        # SQLite doesn't enforce the foreign keys here: fail once the row has
+        # been inserted to also check that it is rolled back
+        update_or_create = CameraPicture.update_or_create
+
+        async def fail_if_unknown(session, /, values=None, **lookup_keys):
+            await update_or_create(session, values=values, **lookup_keys)
+            if lookup_keys["camera_uid"] == unknown:
+                raise IntegrityError("", "", Exception())
+
+        with (
+            patch.object(CameraPicture, "update_or_create", fail_if_unknown),
+            patch.object(events_handler.logger, "error") as mock_error,
+        ):
+            await events_handler.picture_arrays(
+                sid=g_data.engine_sid, data=payload.serialize())
+
+        assert mock_error.call_count == 3
+        assert len(mock_dispatcher.emit_store) == 1
+        updated = mock_dispatcher.emit_store[0]["data"]["updated_pictures"]
+        assert [picture["camera_uid"] for picture in updated] == good
+
+        async with db.scoped_session() as session:
+            pictures = await CameraPicture.get_multiple(
+                session, ecosystem_uid=[g_data.ecosystem_uid])
+        logged = {picture.camera_uid for picture in pictures}
+        assert logged.issuperset(good)
+        assert logged.isdisjoint({unknown, "badTimestamp0001"})
+        ecosystem_dir = events_handler.camera_dir / g_data.ecosystem_uid
+        for camera_uid in good:
+            assert (ecosystem_dir / f"{camera_uid}.jpeg").exists()
+        assert not (ecosystem_dir / f"{unknown}.jpeg").exists()
+
+    @pytest.mark.parametrize("ecosystem_uid, camera_uid", [
+        (g_data.ecosystem_uid, "../../../../evil"),
+        ("../../ab", g_data.camera_uid),
+    ])
+    async def test_picture_arrays_all_bad(
+            self,
+            mock_dispatcher: MockAsyncDispatcher,
+            events_handler: GaiaEvents,
+            ecosystem_uid: str,
+            camera_uid: str,
+    ):
+        """Test that nothing is written nor dispatched without any valid picture."""
+        payload = SerializableImagePayload(
+            uid=ecosystem_uid, data=[self.make_image(camera_uid)])
+        with patch("ouranos.aggregator.camera_picture._write_image") as mock_write:
+            await events_handler.picture_arrays(
+                sid=g_data.engine_sid, data=payload.serialize())
+        mock_write.assert_not_called()
+        assert len(mock_dispatcher.emit_store) == 0
 
 
 @pytest.mark.asyncio

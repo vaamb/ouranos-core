@@ -1,12 +1,9 @@
 import asyncio
 from asyncio import Future
-from datetime import datetime
 from logging import getLogger, Logger
 from pathlib import Path
-from typing import Any, TypedDict
+from typing import Any, Callable, TypeVar
 
-from anyio.to_thread import run_sync
-from sqlalchemy.exc import IntegrityError
 from starlette.applications import Starlette
 from starlette.exceptions import HTTPException
 from starlette.requests import Request
@@ -18,18 +15,15 @@ from uvicorn import Config, Server
 from gaia_validators.image import SerializableImage, SerializableImagePayload
 
 from ouranos import current_app, db
+from ouranos.aggregator.camera_picture import (
+    InvalidPictureError, save_camera_picture, UpdatedPictureInfo, UpdatedPictures)
 from ouranos.core.config.consts import TOKEN_SUBS
-from ouranos.core.utils import validate_uid
-from ouranos.core.database.models.gaia import CameraPicture
 from ouranos.core.dispatchers import DispatcherFactory
 from ouranos.core.exceptions import TokenError
-from ouranos.core.utils import json, Tokenizer
+from ouranos.core.utils import format_error, json, Tokenizer
 
 
-class UpdatedPictureInfo(TypedDict):
-    camera_uid: str
-    path: str
-    timestamp: datetime
+T = TypeVar("T")
 
 
 class JSONResponse(Response):
@@ -39,6 +33,10 @@ class JSONResponse(Response):
 
     def render(self, content: Any) -> bytes:
         return json.dumps(content)
+
+
+def _bad_request(detail: str) -> HTTPException:
+    return HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=detail)
 
 
 class FileServer:
@@ -138,54 +136,37 @@ class FileServer:
                 detail="Invalid token",
             )
 
-    async def _process_image(self, image: SerializableImage) -> UpdatedPictureInfo:
-        # Get information
-        ecosystem_uid = image.metadata.pop("ecosystem_uid")
-        # Validate the uids format so an attacker cannot write jpeg files in
-        # arbitrary places
-        validate_uid(ecosystem_uid, length=8)
-        camera_uid = image.metadata.pop("camera_uid")
-        validate_uid(camera_uid, length=16)
-        timestamp = datetime.fromisoformat(image.metadata.pop("timestamp"))
-        dir_path = self.camera_dir / f"{ecosystem_uid}"
-        abs_path = dir_path / f"{camera_uid}.jpeg"
-        rel_path = abs_path.relative_to(current_app.static_dir)
-        # Check that the ecosystem and camera are known
-        async with db.scoped_session() as session:
-            try:
-                await CameraPicture.update_or_create(
-                    session,
-                    ecosystem_uid=ecosystem_uid,
-                    camera_uid=camera_uid,
-                    values={
-                        "path": str(rel_path),
-                        "dimension": image.shape,
-                        "depth": image.depth,
-                        "timestamp": timestamp,
-                        "other_metadata": image.metadata,
-                    }
-                )
-            except IntegrityError:
-                raise HTTPException(
-                    status_code=status.HTTP_400_BAD_REQUEST,
-                    detail="Ecosystem or camera unknown",
-                )
-        # Save image
-        if image.is_compressed:
-            image.uncompress(inplace=True)
-        await run_sync(self._write_image, image, abs_path)
-        # Return dict
-        return {
-            "camera_uid": camera_uid,
-            "path": str(rel_path),
-            "timestamp": timestamp,
-        }
+    @staticmethod
+    def _deserialize(deserializer: Callable[[bytearray], T], payload: bytearray) -> T:
+        try:
+            return deserializer(payload)
+        except (IndexError, TypeError, ValueError):
+            raise _bad_request("Invalid payload")
 
     @staticmethod
-    def _write_image(image: SerializableImage, path: Path) -> None:
-        if not path.parent.exists():
-            path.parent.mkdir(parents=True)
-        image.write(path)
+    def _pop_ecosystem_uid(image: SerializableImage) -> str:
+        try:
+            return image.metadata.pop("ecosystem_uid")
+        except (AttributeError, KeyError, TypeError):
+            raise _bad_request("Invalid uid or metadata")
+
+    async def _process_image(
+            self,
+            ecosystem_uid: str,
+            image: SerializableImage,
+    ) -> UpdatedPictureInfo:
+        try:
+            async with db.scoped_session() as session:
+                return await save_camera_picture(
+                    session, ecosystem_uid, image, self.camera_dir)
+        except InvalidPictureError as e:
+            self.logger.warning(f"Rejected a camera picture. {format_error(e)}")
+            raise _bad_request(str(e))
+
+    async def _dispatch_pictures(self, data: UpdatedPictures) -> None:
+        await self.internal_dispatcher.emit(
+            "picture_arrays", data=data,  # ty: ignore[invalid-argument-type]  # TypedDict vs dict
+            namespace="application-internal", ttl=10)
 
     async def upload_camera_image(self, request: Request):
         # Check we have a valid token
@@ -199,17 +180,14 @@ class FileServer:
                     content={"detail": "Image too large"},
                     status_code=status.HTTP_413_REQUEST_ENTITY_TOO_LARGE
                 )
-        image = SerializableImage.deserialize(chunks)
-        ecosystem_uid = image.metadata["ecosystem_uid"]
-        updated_picture = await self._process_image(image)
+        image = self._deserialize(SerializableImage.deserialize, chunks)
+        ecosystem_uid = self._pop_ecosystem_uid(image)
+        updated_picture = await self._process_image(ecosystem_uid, image)
         # Dispatch the data
-        await self.internal_dispatcher.emit(
-            "picture_arrays",
-            data={
-                "ecosystem_uid": ecosystem_uid,
-                "updated_pictures": [updated_picture],
-            }
-        )
+        await self._dispatch_pictures({
+            "ecosystem_uid": ecosystem_uid,
+            "updated_pictures": [updated_picture],
+        })
         # Return response
         return JSONResponse(content={"detail": "Image uploaded"})
 
@@ -225,19 +203,20 @@ class FileServer:
                     content={"detail": "Images too large"},
                     status_code=status.HTTP_413_REQUEST_ENTITY_TOO_LARGE
                 )
-        images = SerializableImagePayload.deserialize(chunks)
-        ecosystem_uid = images.uid
-        data_to_dispatch = {
-            "ecosystem_uid": ecosystem_uid,
-            "updated_pictures": [],
-        }
+        images = self._deserialize(SerializableImagePayload.deserialize, chunks)
+        if not images.data:
+            raise _bad_request("Invalid payload")
+        updated_pictures: list[UpdatedPictureInfo] = []
         for image in images.data:
-            updated_picture = await self._process_image(image)
-            data_to_dispatch["updated_pictures"].append(updated_picture)
+            ecosystem_uid = self._pop_ecosystem_uid(image)
+            # The pictures are all dispatched under the uid of the payload
+            if ecosystem_uid != images.uid:
+                raise _bad_request("Invalid uid or metadata")
+            updated_pictures.append(await self._process_image(ecosystem_uid, image))
         # Dispatch the data
-        await self.internal_dispatcher.emit(
-            "picture_arrays",
-            data=data_to_dispatch
-        )
+        await self._dispatch_pictures({
+            "ecosystem_uid": images.uid,
+            "updated_pictures": updated_pictures,
+        })
         # Return response
         return JSONResponse(content={"detail": "Images uploaded"})
