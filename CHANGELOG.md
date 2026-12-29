@@ -75,6 +75,8 @@
 - The dimension and depth stored for the camera pictures sent compressed are those of the
   picture, rather than those of its compressed data. They are corrected once a camera sends
   a new picture (#558)
+- `alembic -x db=<name>[,<name>]` runs a command on the given databases only, for instance to
+  repair one after a failed upgrade
 
 ---
 

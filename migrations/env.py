@@ -9,6 +9,7 @@ from sqlalchemy.engine import Connection
 from sqlalchemy.ext.asyncio import async_engine_from_config
 
 from alembic import context
+from alembic.util import CommandError
 
 import ouranos
 from ouranos import db
@@ -87,6 +88,20 @@ for name in binds_keys:
     tables = db.get_tables_for_bind(bind_key)
     for table in tables:
         table.to_metadata(target_metadata[name])
+
+
+# Restrict the command to some databases with
+#   alembic -x db=archive upgrade head
+#   alembic -x db=app,system current
+selected = context.get_x_argument(as_dictionary=True).get("db")
+if selected is not None:
+    selected_keys = [name.strip() for name in selected.split(",")]
+    for name in selected_keys:
+        if name not in binds_keys:
+            raise CommandError(
+                f"Unknown database '{name}', choose from: {', '.join(binds_keys)}"
+            )
+    binds_keys = selected_keys
 
 
 # other values from the config, defined by the needs of env.py,
@@ -190,7 +205,7 @@ async def run_async_migrations() -> None:
         await conn.start()
 
     # Run migration inside a greenlet spawn
-    await engines[base_bind]["connection"].run_sync(do_run_migrations, engines)
+    await engines[binds_keys[0]]["connection"].run_sync(do_run_migrations, engines)
 
     for rec in engines.values():
         await rec["connection"].close()
