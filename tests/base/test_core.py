@@ -152,7 +152,10 @@ class TestFunctionality:
 
     @pytest.mark.parametrize("failing_step", ["initialize", "startup"])
     async def test_startup_failure_releases_resources(
-            self, config: ConfigDict, failing_step: str):
+            self,
+            config: ConfigDict,
+            failing_step: str,
+    ):
         """A failed startup gives back the common resources it took.
 
         Otherwise the reference would never be released: the scheduler would

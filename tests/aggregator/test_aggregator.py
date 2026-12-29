@@ -140,7 +140,7 @@ class TestAggregator:
         finally:
             await aggregator.complete_shutdown()
 
-        assert not COMPONENTS_JOBS & scheduled_jobs()
+        assert not COMPONENTS_JOBS & scheduled_jobs()  # No overlap between scheduled jobs and aggregator jobs
         assert not aggregator.sky_watcher.started
         assert not aggregator.file_server.started
         assert not await is_listening(config)

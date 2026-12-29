@@ -55,13 +55,14 @@
 - An error from the weather API, for instance because of a wrong API key, is logged and the
   weather is fetched again later, instead of preventing the aggregator from starting (#545)
 - A file server unable to start, for instance because its port is already in use, raises a
-  regular error instead of stopping the event loop, and Ouranos with it, or of waiting forever
+  regular error instead of stopping the event loop, and Ouranos with it, or of waiting 
+  forever (#546)
 - The aggregator starts without its archiver, sky watcher or file server when one of them fails
-  to start: the error is logged and Gaia's data are still received
+  to start: the error is logged and Gaia's data are still received (#546)
 
 ### Development
 - Tests of the startup failures: the common resources are released or kept for the other
-  functionalities, no worker process is left behind, and the aggregator's components start
+  functionalities, no worker process is left behind, and the aggregator's components start (#546)
 
 ---
 
