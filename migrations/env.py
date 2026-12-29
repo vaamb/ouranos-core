@@ -31,30 +31,22 @@ if config.config_file_name is not None:
     fileConfig(config.config_file_name)
 logger = logging.getLogger("alembic.env")
 
-# add your model's MetaData objects here
-# for 'autogenerate' support.  These must be set
-# up to hold just those tables targeting a
-# particular database. table.tometadata() may be
-# helpful here in case a "copy" of
-# a MetaData is needed.
-# from myapp import mymodel
-# target_metadata = {
-#       'engine1':mymodel.metadata1,
-#       'engine2':mymodel.metadata2
-# }
 
 ouranos_cfg = ouranos.setup_config()
 db.init(ouranos_cfg)
 
-# Patch config
+
+# Inject database names in the config
 base_bind = "ecosystems"
-binds_keys = [base_bind, *db.config.binds.keys()]
-index = binds_keys.index("transient")
-del binds_keys[index]
+binds_keys = [
+    base_bind,
+    *[bind for bind in db.config.binds.keys() if bind != "transient"]
+]
 
 config.set_main_option("databases", ",".join(binds_keys))
 
-# Set the URI in the config and gather the metadata of each database
+
+# Inject URIs in the config and gather the metadata of each database
 create_db_dir = False
 target_metadata = {}
 for name in binds_keys:
@@ -87,12 +79,6 @@ if selected is not None:
     binds_keys = selected_keys
 
 
-# other values from the config, defined by the needs of env.py,
-# can be acquired:
-# my_important_option = config.get_main_option("my_important_option")
-# ... etc.
-
-
 def run_migrations_offline() -> None:
     """Run migrations in 'offline' mode.
 
@@ -103,11 +89,7 @@ def run_migrations_offline() -> None:
 
     Calls to context.execute() here emit the given string to the
     script output.
-
     """
-    # for the --sql use case, run migrations for each URL into
-    # individual files.
-
     engines = {}
     for name in binds_keys:
         engines[name] = rec = {}
@@ -130,9 +112,6 @@ def run_migrations_offline() -> None:
 
 
 def do_run_migrations(connection: Connection, engines: dict) -> None:
-    # for the direct-to-DB use case, start a transaction on all
-    # engines, then run all migrations, then commit all transactions.
-
     for name, rec in engines.items():
         async_conn: AsyncConnection = rec["connection"]
         rec['sync_connection'] = conn = async_conn.sync_connection
@@ -163,9 +142,7 @@ def do_run_migrations(connection: Connection, engines: dict) -> None:
 async def run_async_migrations() -> None:
     """In this scenario we need to create an Engine
     and associate a connection with the context.
-
     """
-
     engines = {}
     for name in binds_keys:
         engines[name] = rec = {}
@@ -192,9 +169,7 @@ def run_migrations_online() -> None:
 
     In this scenario we need to create an Engine
     and associate a connection with the context.
-
     """
-
     asyncio.run(run_async_migrations())
 
 
