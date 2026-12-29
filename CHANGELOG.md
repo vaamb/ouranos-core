@@ -76,7 +76,11 @@
   picture, rather than those of its compressed data. They are corrected once a camera sends
   a new picture (#558)
 - `alembic -x db=<name>[,<name>]` runs a command on the given databases only, for instance to
-  repair one after a failed upgrade
+  repair one after a failed upgrade (#449)
+- `alembic` upgrades and downgrades all the databases one revision at a time, rather than one
+  database at a time, and commits each database as soon as its revision succeeds. After a
+  failure, only the database that failed may need a repair before running the command 
+  again (#450)
 
 ---
 

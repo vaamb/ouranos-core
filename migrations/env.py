@@ -20,7 +20,6 @@ from ouranos.core.database.models import (  # noqa: F401
 
 if t.TYPE_CHECKING:
     from sqlalchemy.ext.asyncio import AsyncEngine
-    from sqlalchemy.ext.asyncio import AsyncConnection
 
 
 # this is the Alembic Config object, which provides
@@ -113,34 +112,68 @@ def run_migrations_offline() -> None:
                 context.run_migrations(engine_name=name)
 
 
+def configure_context(name: str, connection: Connection, **kwargs: t.Any) -> None:
+    context.configure(
+        connection=connection,
+        upgrade_token="%s_upgrades" % name,
+        downgrade_token="%s_downgrades" % name,
+        target_metadata=target_metadata.get(name),
+        **kwargs,
+    )
+
+
 def do_run_migrations(_connection: Connection, engines: dict) -> None:
-    # The connection has been opened in `run_async_migrations()` and stored in the
+    """Migrate all the databases one revision at a time, rather than one database
+    at a time. Each database is committed as soon as its step succeeds: SQLite and
+    MySQL/MariaDB don't roll back schema changes, so rolling back the databases
+    already migrated would only make their `alembic_version` wrong.
+    """
+    # The connections have been opened in `run_async_migrations()` and stored in the
     # engines dict
-    for name, rec in engines.items():
-        async_conn: AsyncConnection = rec["connection"]
-        rec['sync_connection'] = conn = async_conn.sync_connection
-        rec["transaction"] = conn.begin()
+    connections: dict[str, Connection] = {
+        name: rec["connection"].sync_connection
+        for name, rec in engines.items()
+    }
+    # The steps (one per revision) each database has to run
+    steps: dict[str, list] = {}
 
     try:
-        for name, rec in engines.items():
-            logger.info("Migrating database %s" % name)
-            context.configure(
-                connection=rec['sync_connection'],
-                upgrade_token="%s_upgrades" % name,
-                downgrade_token="%s_downgrades" % name,
-                target_metadata=target_metadata.get(name),
-            )
-            context.run_migrations(engine_name=name)
+        # First gather the steps, without running them. Commands without any step,
+        # such as `current` or `revision --autogenerate`, do all their work here
+        get_steps = None
+        for name, connection in connections.items():
+            logger.info("Checking database %s" % name)
+            with connection.begin():
+                configure_context(name, connection)
+                if get_steps is None:
+                    # The function set by the alembic command. Read it only once, as
+                    # `fn` replaces it for all the following calls
+                    get_steps = context.get_context().opts["fn"]
 
-        for rec in engines.values():
-            rec["transaction"].commit()
-    except:  # noqa: E722
-        for rec in engines.values():
-            rec["transaction"].rollback()
-        raise
+                def gather_steps(heads, migration_context, name=name):
+                    steps[name] = list(get_steps(heads, migration_context))
+                    return []
+
+                configure_context(name, connection, fn=gather_steps)
+                context.run_migrations(engine_name=name)
+
+        # Then run them. The databases share the same target, so count the steps from
+        # the end: the databases that are late catch up with the others first
+        for remaining in range(max(len(s) for s in steps.values()), 0, -1):
+            for name, connection in connections.items():
+                if len(steps[name]) < remaining:
+                    continue
+                logger.info("Migrating database %s" % name)
+                step = steps[name][-remaining]
+                with connection.begin():
+                    def run_one_step(*_, step=step):
+                        return [step]
+
+                    configure_context(name, connection, fn=run_one_step)
+                    context.run_migrations(engine_name=name)
     finally:
-        for rec in engines.values():
-            rec["sync_connection"].close()
+        for connection in connections.values():
+            connection.close()
 
 
 async def run_async_migrations() -> None:
